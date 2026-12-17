@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><title>My Trips – AERO</title><link rel="stylesheet" th:href="@{/css/aero.css}"></head>
+<body>
+<nav class="aero-nav">
+    <a class="brand" th:href="@{/}">AERO<span>✈</span></a>
+    <div class="links"><a th:href="@{/}">Home</a><a th:href="@{/flights/search}">Flights</a><a th:href="@{/track/AERO101}">Tracking</a></div>
+</nav>
+<div class="container">
+    <h2 style="margin-bottom:1rem;">My Trips, Baggage &amp; Check-In</h2>
+    <div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+    <div th:if="${error}" class="alert alert-error" th:text="${error}"></div>
+
+    <div th:if="${#lists.isEmpty(bookings)}" class="card">No bookings yet. <a th:href="@{/flights/search}">Search flights</a> to book your first trip!</div>
+
+    <div class="grid">
+        <div class="card" th:each="b : ${bookings}">
+            <div style="display:flex;justify-content:space-between;">
+                <strong th:text="${b.pnr}">AERO123</strong>
+                <span class="badge badge-ok" th:text="${b.status}">CONFIRMED</span>
+            </div>
+            <h3 style="margin:0.5rem 0;" th:text="${b.flightNumber + ' • ' + b.originCode + ' → ' + b.destinationCode}">Route</h3>
+            <p><strong>Passenger:</strong> <span th:text="${b.passengerNames}">Name</span></p>
+            <p><strong>Seat:</strong> <span th:text="${b.seatNumbers}">1A</span> • <strong>Gate:</strong> <span th:text="${b.gate}">A04</span></p>
+            <p><strong>Bag Tag:</strong> <span th:text="${b.bagTags}">BG-AERO</span></p>
+            <p><strong>Baggage:</strong> <span th:text="${b.baggageSummary}">7 kg cabin / 25 kg checked</span></p>
+            <p><strong>Total:</strong> ₹<span th:text="${b.totalAmount}">5400</span></p>
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.9rem;">
+                <form th:if="${b.status == 'CONFIRMED'}" th:action="@{'/bookings/' + ${b.pnr} + '/checkin'}" method="post">
+                    <button class="btn btn-primary" type="submit">Check In</button>
+                </form>
+                <a th:if="${b.status == 'CHECKED_IN'}" class="btn btn-gold" th:href="@{'/boarding-pass/' + ${b.pnr}}">Boarding Pass</a>
+                <a class="btn btn-outline" th:href="@{'/track/' + ${b.flightNumber}}">Track</a>
+                <form th:if="${b.status == 'CONFIRMED'}" th:action="@{'/bookings/' + ${b.pnr} + '/cancel'}" method="post">
+                    <button class="btn btn-danger" type="submit">Cancel</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <h2 style="margin:2.5rem 0 1rem;color:var(--navy);">Emergency &amp; Flight Safety Information</h2>
+    <div class="grid">
+        <div class="card" th:each="adv : ${advisories}">
+            <span class="badge" th:classappend="${adv.severity == 'CRITICAL'} ? 'badge-warn' : 'badge-demo'"
+                  th:text="${adv.category}">SAFETY</span>
+            <h3 style="margin:0.5rem 0;" th:text="${adv.title}">Safety Title</h3>
+            <p style="font-size:0.92rem;line-height:1.5;" th:text="${adv.content}">Safety content</p>
+            <small style="display:block;margin-top:0.6rem;color:#64748b;" th:text="${adv.sourceLabel}">Source</small>
+        </div>
+    </div>
+</div>
+</body></html>

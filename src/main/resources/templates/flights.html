@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><title>Search Flights – AERO</title><link rel="stylesheet" th:href="@{/css/aero.css}"></head>
+<body>
+<nav class="aero-nav">
+    <a class="brand" th:href="@{/}">AERO<span>✈</span></a>
+    <div class="links"><a th:href="@{/}">Home</a><a th:href="@{/my-trips}">My Trips</a><a th:href="@{/track/AERO101}">Tracking</a></div>
+</nav>
+<div class="container">
+    <h2 style="margin-bottom:1rem;">Available Flights</h2>
+    <div class="grid">
+        <div class="card" th:each="f : ${flights}">
+            <strong th:text="${f.flightNumber}">AERO101</strong>
+            <span class="badge badge-ok" th:text="${f.status}" style="float:right;">ON_TIME</span>
+            <h3 style="margin:0.5rem 0;" th:text="${f.originCode + ' (' + f.originCity + ') → ' + f.destinationCode + ' (' + f.destinationCity + ')'}">Route</h3>
+            <p style="color:#64748b;font-size:0.9rem;" th:text="${'Gate ' + f.gate + ' • ' + f.aircraftModel + ' • ' + f.baggageAllowance}">Info</p>
+            <p style="margin:0.5rem 0;"><strong>Fare:</strong> ₹<span th:text="${f.fare}">5400</span> • <strong>Available Seats:</strong> <span th:text="${f.availableSeats()}">30</span></p>
+            <a class="btn btn-primary" th:href="@{'/flights/' + ${f.id} + '/book'}">Select Seat &amp; Book</a>
+            <a class="btn btn-outline" th:href="@{'/track/' + ${f.flightNumber}}">Track</a>
+        </div>
+    </div>
+</div>
+</body></html>

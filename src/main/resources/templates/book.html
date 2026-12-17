@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><title>Book Seat – AERO</title><link rel="stylesheet" th:href="@{/css/aero.css}"></head>
+<body>
+<nav class="aero-nav">
+    <a class="brand" th:href="@{/}">AERO<span>✈</span></a>
+    <div class="links"><a th:href="@{/}">Home</a><a th:href="@{/my-trips}">My Trips</a></div>
+</nav>
+<div class="container" style="max-width:760px;">
+    <div th:if="${error}" class="alert alert-error" th:text="${error}"></div>
+    <div class="card">
+        <h2 th:text="${'Book Flight ' + flight.flightNumber + ' (' + flight.originCode + ' → ' + flight.destinationCode + ')'}">Book</h2>
+        <p style="color:#64748b;margin-bottom:1.25rem;"
+           th:text="${flight.aircraftModel + ' • Base Fare ₹' + flight.fare + ' • ' + flight.baggageAllowance}">Info</p>
+
+        <form th:action="@{'/flights/' + ${flight.id} + '/book'}" method="post" style="display:grid;gap:1rem;">
+            <div class="form-row">
+                <div><label>Passenger Full Name</label><input name="passengerName" required placeholder="e.g. Ganesh Kumar"></div>
+                <div><label>Age</label><input name="age" type="number" min="1" max="120" required value="28"></div>
+            </div>
+            <div class="form-row">
+                <div><label>Contact Email</label><input name="contactEmail" type="email" required value="ganesh@example.com"></div>
+                <div><label>Travel Class</label>
+                    <select name="travelClass">
+                        <option value="ECONOMY">Economy</option>
+                        <option value="PREMIUM_ECONOMY">Premium Economy</option>
+                        <option value="BUSINESS">Business</option>
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label><strong>Select Seat</strong> (Unique per flight)</label>
+                <input type="hidden" id="seatInput" name="seatNumber" required value="1A">
+                <div class="seat-grid" id="seatGrid"></div>
+                <small style="color:#64748b;">Selected seat: <strong id="selectedSeatLabel">1A</strong></small>
+            </div>
+
+            <div class="form-row">
+                <div><label>Passenger Meal Preference</label>
+                    <select name="mealId">
+                        <option value="">No Meal</option>
+                        <option th:each="m : ${meals}" th:value="${m.id}" th:text="${m.name + ' (' + m.category + ') +₹' + m.price}"></option>
+                    </select>
+                </div>
+                <div><label>Extra Checked Baggage (kg) — ₹<span th:text="${flight.extraBaggageRatePerKg}">450</span>/kg</label>
+                    <input name="extraBaggageKg" type="number" min="0" max="50" value="0">
+                </div>
+            </div>
+            <div class="form-row">
+                <div><label>Allergy Info</label><input name="allergyInfo" placeholder="e.g. Peanut allergy / None"></div>
+                <div><label>Special Instructions</label><input name="specialInstructions" placeholder="e.g. Low spice"></div>
+            </div>
+            <button class="btn btn-primary" type="submit">Confirm Booking &amp; Generate PNR</button>
+        </form>
+    </div>
+</div>
+<script th:inline="javascript">
+    const occupied = /*[[${occupiedSeats}]]*/ [];
+    const grid = document.getElementById('seatGrid');
+    const seatInput = document.getElementById('seatInput');
+    const label = document.getElementById('selectedSeatLabel');
+    const rows = [1, 2, 3, 4, 5], cols = ['A','B','C','D','E','F'];
+    rows.forEach(r => cols.forEach(c => {
+        const s = r + c;
+        const div = document.createElement('div');
+        div.className = 'seat' + (occupied.includes(s) ? ' occupied' : '');
+        div.textContent = s;
+        if (!occupied.includes(s)) {
+            div.onclick = () => {
+                document.querySelectorAll('.seat').forEach(el => el.classList.remove('selected'));
+                div.classList.add('selected');
+                seatInput.value = s;
+                label.textContent = s;
+            };
+        }
+        grid.appendChild(div);
+    }));
+</script>
+</body></html>

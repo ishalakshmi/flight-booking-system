@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><title>Admin Dashboard – AERO</title><link rel="stylesheet" th:href="@{/css/aero.css}"></head>
+<body>
+<nav class="aero-nav"><a class="brand" th:href="@{/}">AERO<span>✈</span></a><div class="links"><a th:href="@{/}">Home</a><a th:href="@{/flights/search}">Flights</a></div></nav>
+<div class="container">
+    <h2 style="margin-bottom:1rem;">Admin Operations Dashboard</h2>
+    <div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+    <div class="grid" style="margin-bottom:1.5rem;">
+        <div class="card"><small style="color:#64748b;">Total Flights</small><h1 th:text="${totalFlights}">4</h1></div>
+        <div class="card"><small style="color:#64748b;">Total Bookings</small><h1 th:text="${totalBookings}">0</h1></div>
+        <div class="card"><small style="color:#64748b;">Occupied Seats</small><h1 th:text="${occupiedSeats}">0</h1></div>
+    </div>
+    <div class="card" style="margin-bottom:1.5rem;">
+        <h3>Managed Flights</h3>
+        <table style="width:100%;border-collapse:collapse;margin-top:0.75rem;">
+            <thead><tr style="text-align:left;border-bottom:2px solid #e2e8f0;"><th>Flight</th><th>Route</th><th>Aircraft</th><th>Gate</th><th>Baggage</th><th>Status</th><th>Occupied</th></tr></thead>
+            <tbody>
+            <tr th:each="f : ${flights}" style="border-bottom:1px solid #f1f5f9;">
+                <td style="padding:0.6rem 0;" th:text="${f.flightNumber}">AERO101</td>
+                <td th:text="${f.originCode + ' → ' + f.destinationCode}">MAA → DEL</td>
+                <td th:text="${f.aircraftModel}">A320neo</td>
+                <td th:text="${f.gate}">A04</td>
+                <td th:text="${f.baggageAllowance}">7 kg + 25 kg</td>
+                <td th:text="${f.status}">ON_TIME</td>
+                <td th:text="${f.occupiedSeats + ' / ' + f.capacity}">0 / 30</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="card">
+        <h3>Admin Baggage Management</h3>
+        <table style="width:100%;border-collapse:collapse;margin-top:0.75rem;">
+            <thead><tr style="text-align:left;border-bottom:2px solid #e2e8f0;"><th>Bag Tag</th><th>PNR</th><th>Passenger</th><th>Weights (Cabin / Checked)</th><th>Extra Fee</th><th>Status</th></tr></thead>
+            <tbody>
+            <tr th:each="br : ${baggageRecords}" style="border-bottom:1px solid #f1f5f9;">
+                <td style="padding:0.6rem 0;" th:text="${br.bagTag}">BG-AERO</td>
+                <td th:text="${br.pnr}">AERO123</td>
+                <td th:text="${br.passengerName}">Name</td>
+                <td th:text="${br.cabinWeightKg + ' kg / ' + br.checkedWeightKg + ' kg'}">7 / 25</td>
+                <td th:text="${'₹' + br.extraFee}">₹0</td>
+                <td>
+                    <form th:action="@{'/admin/baggage/' + ${br.id} + '/status'}" method="post" style="display:flex;gap:0.4rem;">
+                        <select name="status" style="width:auto;padding:0.3rem;">
+                            <option value="ALLOWANCE_RESERVED" th:selected="${br.status == 'ALLOWANCE_RESERVED'}">RESERVED</option>
+                            <option value="CHECKED_IN" th:selected="${br.status == 'CHECKED_IN'}">CHECKED_IN</option>
+                            <option value="LOADED" th:selected="${br.status == 'LOADED'}">LOADED</option>
+                            <option value="IN_TRANSIT" th:selected="${br.status == 'IN_TRANSIT'}">IN_TRANSIT</option>
+                            <option value="DELIVERED" th:selected="${br.status == 'DELIVERED'}">DELIVERED</option>
+                        </select>
+                        <button class="btn btn-primary" type="submit" style="padding:0.3rem 0.7rem;">Save</button>
+                    </form>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+</body></html>

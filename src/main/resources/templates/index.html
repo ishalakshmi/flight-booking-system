@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <meta charset="UTF-8">
+    <title>AERO – Smart Flight Booking System</title>
+    <link rel="stylesheet" th:href="@{/css/aero.css}">
+</head>
+<body>
+<nav class="aero-nav">
+    <a class="brand" th:href="@{/}">AERO<span>✈</span></a>
+    <div class="links">
+        <a th:href="@{/}">Home</a>
+        <a th:href="@{/flights/search}">Flights</a>
+        <a th:href="@{/track/AERO101}">Live Tracking</a>
+        <a th:href="@{/my-trips}">My Trips</a>
+        <a sec:authorize="hasRole('ADMIN')" th:href="@{/admin}">Admin</a>
+        <a sec:authorize="!isAuthenticated()" th:href="@{/login}">Sign In</a>
+        <form sec:authorize="isAuthenticated()" th:action="@{/logout}" method="post" style="display:inline;margin-left:1rem;">
+            <button class="btn btn-gold" type="submit" style="padding:0.35rem 0.85rem;">Logout</button>
+        </form>
+    </div>
+</nav>
+
+<section class="hero">
+    <div class="flying-plane">✈</div>
+    <h1>Discover Your Flight Experience</h1>
+    <p>Smart flight booking, interactive seat maps, passenger-wise meals, individual tracking &amp; digital boarding passes.</p>
+</section>
+
+<div class="search-card">
+    <form th:action="@{/flights/search}" method="get" class="form-row">
+        <div>
+            <label>From (Airport Code)</label>
+            <input type="text" name="origin" placeholder="e.g. MAA, DEL, BOM">
+        </div>
+        <div>
+            <label>To (Airport Code)</label>
+            <input type="text" name="destination" placeholder="e.g. DEL, DXB, SIN">
+        </div>
+        <div>
+            <button class="btn btn-primary" type="submit" style="width:100%;">Search Flights</button>
+        </div>
+    </form>
+</div>
+
+<div class="container">
+    <h2 style="margin-bottom:1rem;color:var(--navy);">Upcoming AERO Flights</h2>
+    <div class="grid">
+        <div class="card" th:each="f : ${flights}">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;">
+                <strong th:text="${f.flightNumber}" style="font-size:1.15rem;color:var(--navy);">AERO101</strong>
+                <span class="badge badge-ok" th:text="${f.status}">ON_TIME</span>
+            </div>
+            <p style="font-size:1.1rem;font-weight:700;margin:0.4rem 0;"
+               th:text="${f.originCode + ' → ' + f.destinationCode}">MAA → DEL</p>
+            <p style="color:#64748b;font-size:0.9rem;" th:text="${f.aircraftModel + ' • ' + f.aircraftReg}">A320neo</p>
+            <p style="margin:0.5rem 0;"><strong>Fare:</strong> ₹<span th:text="${f.fare}">5400</span> |
+               <strong>Seats left:</strong> <span th:text="${f.availableSeats()}">30</span></p>
+            <div style="display:flex;gap:0.5rem;margin-top:0.8rem;">
+                <a class="btn btn-primary" th:href="@{'/flights/' + ${f.id} + '/book'}">Book Seat</a>
+                <a class="btn btn-outline" th:href="@{'/track/' + ${f.flightNumber}}">Track</a>
+            </div>
+        </div>
+    </div>
+
+    <h2 style="margin:2.5rem 0 1rem;color:var(--navy);">In-Flight Dining Preview</h2>
+    <div class="grid">
+        <div class="card" th:each="m : ${meals}">
+            <span class="badge badge-demo" th:text="${m.category}">VEGETARIAN</span>
+            <h3 style="margin:0.5rem 0;" th:text="${m.name}">Meal</h3>
+            <p style="color:#64748b;font-size:0.9rem;" th:text="${m.description}">Desc</p>
+            <p style="margin-top:0.6rem;font-weight:700;">₹<span th:text="${m.price}">350</span></p>
+        </div>
+    </div>
+</div>
+<footer>© 2026 AERO – Smart Flight Booking &amp; Airline Management System | Demo &amp; Educational Project</footer>
+</body>
+</html>

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><title>Boarding Pass – AERO</title><link rel="stylesheet" th:href="@{/css/aero.css}"></head>
+<body>
+<nav class="aero-nav"><a class="brand" th:href="@{/}">AERO<span>✈</span></a><div class="links"><a th:href="@{/my-trips}">My Trips</a></div></nav>
+<div class="boarding-pass">
+    <div class="bp-header">
+        <div><strong>AERO AIRWAYS</strong> • BOARDING PASS</div>
+        <div th:text="${booking.pnr}">PNR</div>
+    </div>
+    <div class="bp-body">
+        <div>
+            <h2 th:text="${booking.originCode + ' → ' + booking.destinationCode}">MAA → DEL</h2>
+            <p style="margin:0.6rem 0;"><strong>Passenger:</strong> <span th:text="${booking.passengerNames}">Name</span></p>
+            <p style="margin:0.4rem 0;"><strong>Flight:</strong> <span th:text="${booking.flightNumber}">AERO101</span> • <strong>Class:</strong> <span th:text="${booking.travelClass}">ECONOMY</span></p>
+            <p style="margin:0.4rem 0;"><strong>Seat:</strong> <span th:text="${booking.seatNumbers}">1A</span> • <strong>Gate:</strong> <span th:text="${booking.gate}">A04</span></p>
+            <p style="margin:0.4rem 0;"><strong>Bag Tag:</strong> <span th:text="${booking.bagTags}">BG-AERO</span></p>
+            <p style="margin:0.4rem 0;"><strong>Baggage:</strong> <span th:text="${booking.baggageSummary}">7 kg cabin / 25 kg checked</span></p>
+            <p style="margin:0.4rem 0;"><strong>Status:</strong> <span class="badge badge-ok" th:text="${booking.status}">CHECKED_IN</span></p>
+            <button class="btn btn-primary" onclick="window.print()" style="margin-top:1rem;">Print / Save PDF</button>
+        </div>
+        <div style="text-align:center;">
+            <img th:if="${qrBase64 != ''}" th:src="'data:image/png;base64,' + ${qrBase64}" alt="Boarding QR Code" style="width:180px;height:180px;border:1px solid #e2e8f0;padding:6px;border-radius:8px;">
+            <p style="font-size:0.75rem;color:#64748b;margin-top:0.4rem;">Scan for verification</p>
+        </div>
+    </div>
+</div>
+</body></html>

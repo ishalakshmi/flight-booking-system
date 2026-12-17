@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><title>Sign In – AERO</title><link rel="stylesheet" th:href="@{/css/aero.css}"></head>
+<body>
+<nav class="aero-nav"><a class="brand" th:href="@{/}">AERO<span>✈</span></a></nav>
+<div class="container" style="max-width:440px;margin-top:3rem;">
+    <div class="card">
+        <h2 style="margin-bottom:1rem;color:var(--navy);">Sign In to AERO</h2>
+        <div th:if="${param.error}" class="alert alert-error">Invalid username or password. Please try again.</div>
+        <form th:action="@{/login}" method="post" style="display:grid;gap:0.9rem;">
+            <div><label>Username</label><input type="text" name="username" required placeholder="ganesh or admin"></div>
+            <div><label>Password</label><input type="password" name="password" required placeholder="user123 or admin123"></div>
+            <button class="btn btn-primary" type="submit">Sign In</button>
+        </form>
+        <p style="margin-top:1rem;font-size:0.85rem;color:#64748b;">
+            Demo User: <code>ganesh</code> / <code>user123</code><br>
+            Demo Admin: <code>admin</code> / <code>admin123</code>
+        </p>
+    </div>
+</div>
+</body></html>
