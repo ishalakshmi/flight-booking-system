@@ -14,6 +14,7 @@ public class Flight {
     private int totalSeats;
     private int availableSeats;
     private BigDecimal price;
+    private String seatLayout;   // Phase 4: e.g. "ABC-DEF"
 
     public Flight() {
     }
@@ -90,5 +91,13 @@ public class Flight {
 
     public void setPrice(BigDecimal price) {
         this.price = price;
+    }
+
+    public String getSeatLayout() {
+        return seatLayout;
+    }
+
+    public void setSeatLayout(String seatLayout) {
+        this.seatLayout = seatLayout;
     }
 }

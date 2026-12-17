@@ -12,7 +12,7 @@ import java.util.Map;
 
 /**
  * Runs once after Spring Boot finishes starting up.
- * Verifies all three tables exist and contain exactly 5 records each.
+ * Verifies all three tables exist and logs their contents.
  */
 @Component
 public class DatabaseVerifier implements ApplicationRunner {
@@ -88,12 +88,12 @@ public class DatabaseVerifier implements ApplicationRunner {
     private void printBookings() {
         try {
             List<Map<String, Object>> rows = jdbc.queryForList(
-                    "SELECT booking_id, passenger_name, email, flight_id, seat_number, booking_status " +
+                    "SELECT booking_id, pnr, passenger_name, email, flight_id, seat_number, booking_status " +
                     "FROM bookings ORDER BY booking_id");
             log.info("  ── bookings ──────────────────────────────────────────");
             for (Map<String, Object> r : rows) {
-                log.info("  ID={} | {} | {} | flight_id={} | seat={} | status={}",
-                        r.get("BOOKING_ID"), r.get("PASSENGER_NAME"), r.get("EMAIL"),
+                log.info("  ID={} | PNR={} | {} | {} | flight_id={} | seat={} | status={}",
+                        r.get("BOOKING_ID"), r.get("PNR"), r.get("PASSENGER_NAME"), r.get("EMAIL"),
                         r.get("FLIGHT_ID"), r.get("SEAT_NUMBER"), r.get("BOOKING_STATUS"));
             }
         } catch (Exception e) {

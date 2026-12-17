@@ -54,4 +54,11 @@ public class OccupancyRepository {
         Number key = insert.executeAndReturnKey(params);
         return key.longValue();
     }
+
+    // ── Phase 4 ───────────────────────────────────────────────────────────────
+
+    /** Releases the seat held by a booking. Returns rows deleted. */
+    public int deleteByBookingId(Long bookingId) {
+        return jdbc.update("DELETE FROM occupancy WHERE booking_id = ?", bookingId);
+    }
 }

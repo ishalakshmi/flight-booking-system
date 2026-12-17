@@ -13,6 +13,10 @@ public class Booking {
     private String bookingStatus;
     private LocalDateTime bookingTime;
     private String checkinStatus;
+    // Phase 4
+    private String pnr;
+    private LocalDateTime cancelledAt;
+    private LocalDateTime checkinTime;
 
     public Booking() {}
 
@@ -56,4 +60,13 @@ public class Booking {
 
     public String getCheckinStatus() { return checkinStatus; }
     public void setCheckinStatus(String checkinStatus) { this.checkinStatus = checkinStatus; }
+
+    public String getPnr() { return pnr; }
+    public void setPnr(String pnr) { this.pnr = pnr; }
+
+    public LocalDateTime getCancelledAt() { return cancelledAt; }
+    public void setCancelledAt(LocalDateTime cancelledAt) { this.cancelledAt = cancelledAt; }
+
+    public LocalDateTime getCheckinTime() { return checkinTime; }
+    public void setCheckinTime(LocalDateTime checkinTime) { this.checkinTime = checkinTime; }
 }

@@ -29,6 +29,7 @@ public class FlightRepository {
         f.setTotalSeats(rs.getInt("total_seats"));
         f.setAvailableSeats(rs.getInt("available_seats"));
         f.setPrice(rs.getBigDecimal("price"));
+        f.setSeatLayout(rs.getString("seat_layout"));
         return f;
     };
 
@@ -74,5 +75,34 @@ public class FlightRepository {
         return jdbc.update(
                 "UPDATE flights SET available_seats = available_seats + ? WHERE flight_id = ?",
                 delta, flightId);
+    }
+
+    // ── Phase 4 ───────────────────────────────────────────────────────────────
+
+    /**
+     * Reads the flight and takes a row lock on it until the surrounding
+     * transaction ends. Booking and cancellation both lock the flight first,
+     * so concurrent requests for the same flight are serialised.
+     */
+    public Optional<Flight> findByIdForUpdate(Long flightId) {
+        List<Flight> rows = jdbc.query(
+                "SELECT * FROM flights WHERE flight_id = ? FOR UPDATE", rowMapper, flightId);
+        return rows.stream().findFirst();
+    }
+
+    /** Takes one seat only if one is left. Returns rows updated (0 or 1). */
+    public int decrementAvailableSeatIfAny(Long flightId) {
+        return jdbc.update(
+                "UPDATE flights SET available_seats = available_seats - 1 " +
+                "WHERE flight_id = ? AND available_seats > 0",
+                flightId);
+    }
+
+    /** Gives one seat back, never exceeding total_seats. Returns rows updated (0 or 1). */
+    public int incrementAvailableSeatIfBelowTotal(Long flightId) {
+        return jdbc.update(
+                "UPDATE flights SET available_seats = available_seats + 1 " +
+                "WHERE flight_id = ? AND available_seats < total_seats",
+                flightId);
     }
 }

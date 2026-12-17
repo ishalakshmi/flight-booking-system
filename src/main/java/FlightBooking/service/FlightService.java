@@ -1,5 +1,6 @@
 package FlightBooking.service;
 
+import FlightBooking.exception.ResourceNotFoundException;
 import FlightBooking.model.Flight;
 import FlightBooking.repository.FlightRepository;
 import org.springframework.stereotype.Service;
@@ -21,7 +22,7 @@ public class FlightService {
 
     public Flight getFlightById(Long flightId) {
         return flightRepository.findById(flightId)
-                .orElseThrow(() -> new IllegalArgumentException(
+                .orElseThrow(() -> new ResourceNotFoundException(
                         "Flight not found with ID: " + flightId));
     }
 
