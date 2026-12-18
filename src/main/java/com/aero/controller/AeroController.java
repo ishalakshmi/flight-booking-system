@@ -13,7 +13,9 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 
 @Controller
@@ -48,13 +50,35 @@ public class AeroController {
     }
 
     @GetMapping("/flights/search")
-    public String searchFlights(@RequestParam(required = false) String origin,
-                                @RequestParam(required = false) String destination,
-                                Model model) {
-        List<Flight> flights = flightRepo.search(origin, destination);
+    public String searchFlights(
+            @RequestParam(required = false) String origin,
+            @RequestParam(required = false) String destination,
+            @RequestParam(required = false) String departureDate,
+            @RequestParam(required = false) String returnDate,
+            @RequestParam(defaultValue = "ONE_WAY") String tripType,
+            @RequestParam(defaultValue = "1") int travellers,
+            @RequestParam(defaultValue = "ECONOMY") String cabinClass,
+            Model model) {
+
+        LocalDate parsedDepartureDate = null;
+        if (departureDate != null && !departureDate.isBlank()) {
+            try {
+                parsedDepartureDate = LocalDate.parse(departureDate);
+            } catch (DateTimeParseException e) {
+                model.addAttribute("searchError", "Please select a valid departure date.");
+            }
+        }
+
+        List<Flight> flights = flightRepo.search(origin, destination, parsedDepartureDate);
         model.addAttribute("flights", flights);
         model.addAttribute("origin", origin);
         model.addAttribute("destination", destination);
+        model.addAttribute("departureDate", departureDate);
+        model.addAttribute("returnDate", returnDate);
+        model.addAttribute("tripType", tripType);
+        model.addAttribute("travellers", travellers);
+        model.addAttribute("cabinClass", cabinClass);
+        model.addAttribute("searchPerformed", true);
         return "flights";
     }
 
@@ -80,46 +104,53 @@ public class AeroController {
                                 jakarta.servlet.http.HttpServletRequest request,
                                 Authentication auth,
                                 RedirectAttributes ra) {
-        // Raw parameter arrays: binding to List<String> would split a single
-        // value such as "Kumar, Ganesh" at the comma.
-        List<String> passengerName = values(request, "passengerName");
-        List<String> age = values(request, "age");
-        List<String> seatNumber = values(request, "seatNumber");
-        List<String> mealId = values(request, "mealId");
-        List<String> allergyInfo = values(request, "allergyInfo");
-        List<String> specialInstructions = values(request, "specialInstructions");
-        List<String> extraBaggageKg = values(request, "extraBaggageKg");
+        // Field names of the current booking form (passengerNames, ages, seatNumbers, ...)
+        // and of the original single-passenger form (passengerName, age, seatNumber, ...).
+        // Raw parameter arrays are used because binding to List<String> would split a
+        // single value such as "Kumar, Ganesh" at the comma.
+        List<String> passengerNames = values(request, "passengerNames", "passengerName");
+        List<String> ages = values(request, "ages", "age");
+        List<String> seatNumbers = values(request, "seatNumbers", "seatNumber");
+        List<String> mealIds = values(request, "mealIdValues", "mealId");
+        List<String> allergyInfos = values(request, "allergyInfos", "allergyInfo");
+        List<String> specialInstructions = values(request, "specialInstructions", "specialInstructions");
+        List<String> extraBaggageKgs = values(request, "extraBaggageKgs", "extraBaggageKg");
         try {
-            int n = passengerName.size();
-            if (n == 0) {
-                throw new IllegalArgumentException("Add at least one passenger and select a seat.");
-            }
-            if (seatNumber.size() != n || age.size() != n) {
-                throw new IllegalArgumentException("Each passenger needs exactly one seat: " + n
-                        + " passenger(s) but " + seatNumber.size() + " seat(s) were selected.");
+            int n = passengerNames.size();
+            if (n == 0 || seatNumbers.size() != n || ages.size() != n) {
+                throw new IllegalArgumentException("Passenger details and seat selections do not match.");
             }
             List<BookingService.PassengerRequest> passengers = new java.util.ArrayList<>();
             for (int i = 0; i < n; i++) {
-                String meal = at(mealId, i);
+                String meal = at(mealIds, i);
+                Long mealId;
+                try {
+                    mealId = meal == null || meal.isBlank() ? null : Long.valueOf(meal.trim());
+                } catch (NumberFormatException e) {
+                    throw new IllegalArgumentException("Invalid meal selection for passenger " + (i + 1) + ".");
+                }
                 passengers.add(new BookingService.PassengerRequest(
-                        passengerName.get(i), parseInt(age.get(i), "Age"), seatNumber.get(i),
-                        meal == null || meal.isBlank() ? null : Long.valueOf(meal),
-                        at(allergyInfo, i), at(specialInstructions, i),
-                        parseInt(at(extraBaggageKg, i), "Extra baggage")));
+                        passengerNames.get(i), parseInt(ages.get(i), "Enter a valid age for passenger " + (i + 1) + "."),
+                        seatNumbers.get(i), mealId, at(allergyInfos, i), at(specialInstructions, i),
+                        parseInt(at(extraBaggageKgs, i), "Extra baggage must be a whole number for passenger " + (i + 1) + ".")));
             }
-            String pnr = bookingService.createGroupBooking(id, auth.getName(), contactEmail, passengers, travelClass);
-            ra.addFlashAttribute("success", n == 1
-                    ? "Booking confirmed! Your PNR is " + pnr
-                    : "Booking confirmed for " + n + " passengers! Your PNR is " + pnr);
+            String pnr = bookingService.createGroupBooking(id, auth == null ? null : auth.getName(),
+                    contactEmail, passengers, travelClass);
+            ra.addFlashAttribute("success",
+                    "Group booking confirmed for " + n + " passenger(s). Your PNR is " + pnr);
             return "redirect:/my-trips";
+
         } catch (Exception e) {
-            ra.addFlashAttribute("error", e.getMessage());
+            ra.addFlashAttribute("error",
+                    e.getMessage() == null ? "Booking failed. Please try again." : e.getMessage());
             return "redirect:/flights/" + id + "/book";
         }
     }
 
-    private static List<String> values(jakarta.servlet.http.HttpServletRequest request, String name) {
+    /** Values of the first parameter name that is present. */
+    private static List<String> values(jakarta.servlet.http.HttpServletRequest request, String name, String legacyName) {
         String[] v = request.getParameterValues(name);
+        if (v == null) v = request.getParameterValues(legacyName);
         return v == null ? List.of() : List.of(v);
     }
 
@@ -127,12 +158,12 @@ public class AeroController {
         return values == null || i >= values.size() ? null : values.get(i);
     }
 
-    private static int parseInt(String value, String field) {
+    private static int parseInt(String value, String errorMessage) {
         if (value == null || value.isBlank()) return 0;
         try {
             return Integer.parseInt(value.trim());
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException(field + " must be a whole number.");
+            throw new IllegalArgumentException(errorMessage);
         }
     }
 
@@ -152,7 +183,8 @@ public class AeroController {
         try {
             if (!bookingService.canAccess(pnr, auth)) throw new IllegalArgumentException(NOT_FOUND);
             bookingService.checkIn(pnr, LocalDateTime.now());
-            ra.addFlashAttribute("success", "Check-in complete! Boarding pass and baggage tag updated.");
+            ra.addFlashAttribute("success",
+                    "Check-in complete! Boarding pass and baggage tag updated.");
         } catch (Exception e) {
             ra.addFlashAttribute("error", e.getMessage());
         }
@@ -194,7 +226,8 @@ public class AeroController {
         var record = flightRepo.findTrackingByFlightNumber(flightNumber).orElse(null);
         model.addAttribute("tracking", record);
         model.addAttribute("flights", flightRepo.findAll());
-        model.addAttribute("mapsConfigured", googleMapsApiKey != null && !googleMapsApiKey.isBlank());
+        model.addAttribute("mapsConfigured",
+                googleMapsApiKey != null && !googleMapsApiKey.isBlank());
         model.addAttribute("googleMapsApiKey", googleMapsApiKey);
         return "track";
     }

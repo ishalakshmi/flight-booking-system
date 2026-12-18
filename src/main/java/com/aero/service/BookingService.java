@@ -27,8 +27,10 @@ import java.util.UUID;
 @Service("aeroBookingService")
 public class BookingService {
 
-    /** Upper limit of passengers (seats) in one AERO booking. */
-    public static final int MAX_PASSENGERS_PER_BOOKING = 9;
+    /** Upper limit of passengers (seats) in one AERO booking (AERO booking form rule). */
+    public static final int MAX_PASSENGERS_PER_BOOKING = 3;
+    /** AERO cabins: rows 1-5, seats A-F (the seat map on the booking form). */
+    private static final java.util.regex.Pattern SEAT = java.util.regex.Pattern.compile("[1-5][A-F]");
 
     /** One traveller of an AERO booking, with their own seat, meal and baggage. */
     public record PassengerRequest(String fullName, int age, String seatNumber, Long mealId,
@@ -62,7 +64,7 @@ public class BookingService {
     }
 
     /**
-     * Books 1..9 passengers on one flight under ONE PNR, each with their own
+     * Books 1..3 passengers on one flight under ONE PNR, each with their own
      * seat, meal and extra baggage. All-or-nothing: if any seat is taken or any
      * passenger is invalid, nothing is booked; any failure rolls back the whole
      * transaction (the aero_occupancy primary key is the final guard).
@@ -70,11 +72,8 @@ public class BookingService {
     @Transactional
     public String createGroupBooking(Long flightId, String username, String email,
                                      List<PassengerRequest> passengers, String travelClass) {
-        if (passengers == null || passengers.isEmpty()) {
-            throw new IllegalArgumentException("At least one passenger is required.");
-        }
-        if (passengers.size() > MAX_PASSENGERS_PER_BOOKING) {
-            throw new IllegalArgumentException("A booking can contain at most "
+        if (passengers == null || passengers.isEmpty() || passengers.size() > MAX_PASSENGERS_PER_BOOKING) {
+            throw new IllegalArgumentException("Please select between 1 and "
                     + MAX_PASSENGERS_PER_BOOKING + " passengers.");
         }
         // serialise bookings on this flight until commit
@@ -90,23 +89,25 @@ public class BookingService {
         Set<String> seats = new HashSet<>();
         for (int i = 0; i < passengers.size(); i++) {
             PassengerRequest p = passengers.get(i);
-            String who = passengers.size() > 1 ? "Passenger " + (i + 1) + ": " : "";
+            int n = i + 1;
             String name = p.fullName() == null ? "" : p.fullName().trim();
-            if (name.isEmpty()) {
-                throw new IllegalArgumentException(who + "Passenger name is required.");
+            if (name.isBlank() || name.length() > 120) {
+                throw new IllegalArgumentException("Enter a valid name for passenger " + n + ".");
             }
-            if (p.age() < 0 || p.age() > 120) {
-                throw new IllegalArgumentException(who + "Age must be between 0 and 120.");
+            if (p.age() < 1 || p.age() > 120) {
+                throw new IllegalArgumentException("Enter a valid age for passenger " + n + ".");
             }
             String seat = p.seatNumber() == null ? "" : p.seatNumber().trim().toUpperCase();
-            if (seat.isEmpty()) {
-                throw new IllegalArgumentException(who + "Seat number is required.");
+            if (!SEAT.matcher(seat).matches()) {
+                throw new IllegalArgumentException("Choose a valid seat for passenger " + n + ".");
             }
             if (!seats.add(seat)) {
-                throw new IllegalArgumentException("Seat " + seat + " is selected more than once.");
+                throw new IllegalArgumentException("Seat " + seat + " was selected more than once.");
             }
             if (p.extraBaggageKg() < 0 || p.extraBaggageKg() > 50) {
-                throw new IllegalArgumentException(who + "Extra baggage must be between 0 kg and 50 kg.");
+                throw new IllegalArgumentException(passengers.size() > 1
+                        ? "Extra baggage must be between 0 and 50 kg for passenger " + n + "."
+                        : "Extra baggage must be between 0 kg and 50 kg.");
             }
             travellers.add(new PassengerRequest(name, p.age(), seat, p.mealId(),
                     p.allergyInfo(), p.specialInstructions(), p.extraBaggageKg()));
@@ -121,17 +122,21 @@ public class BookingService {
             }
         }
         if (flight.availableSeats() < travellers.size()) {
-            throw new IllegalStateException("Only " + flight.availableSeats()
-                    + " seat(s) left on this flight; " + travellers.size() + " requested.");
+            throw new IllegalStateException("Not enough seats are available for this group.");
         }
 
         BigDecimal total = BigDecimal.ZERO;
         List<BigDecimal> extraFees = new ArrayList<>();
-        for (PassengerRequest p : travellers) {
+        for (int i = 0; i < travellers.size(); i++) {
+            PassengerRequest p = travellers.get(i);
             BigDecimal mealPrice = BigDecimal.ZERO;
             if (p.mealId() != null) {
-                BigDecimal found = jdbc.queryForObject("SELECT price FROM meals WHERE id = ?", BigDecimal.class, p.mealId());
-                if (found != null) mealPrice = found;
+                BigDecimal found = jdbc.query("SELECT price FROM meals WHERE id = ? AND available = TRUE",
+                        rs -> rs.next() ? rs.getBigDecimal(1) : null, p.mealId());
+                if (found == null) {
+                    throw new IllegalArgumentException("Selected meal is unavailable for passenger " + (i + 1) + ".");
+                }
+                mealPrice = found;
             }
             BigDecimal extraFee = flight.extraBaggageRatePerKg().multiply(BigDecimal.valueOf(p.extraBaggageKg()));
             extraFees.add(extraFee);

@@ -37,7 +37,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 class AeroBoardingFeaturesTests {
 
-    private static final AtomicInteger ROW = new AtomicInteger(4);   // AERO seats "4A", "5A", ...
 
     @Autowired private WebApplicationContext context;
     @Autowired private BookingService bookingService;
@@ -52,7 +51,7 @@ class AeroBoardingFeaturesTests {
 
     /** Books a seat on AERO101 (departs 3 h after start-up, check-in open) and checks in. Returns [pnr, token]. */
     private String[] bookAndCheckIn(String name) {
-        String seat = ROW.getAndIncrement() + "A";
+        String seat = TestSeats.free(jdbc, 1L, 1)[0];
         String pnr = bookingService.createBooking(1L, "ganesh", "ganesh@example.com", name, 30, seat,
                 null, null, null, "ECONOMY");
         String token = bookingService.checkIn(pnr, LocalDateTime.now());
@@ -121,7 +120,7 @@ class AeroBoardingFeaturesTests {
     @Test
     void pdfIsOnlyIssuedAfterCheckIn() throws Exception {
         String pnr = bookingService.createBooking(1L, "ganesh", "ganesh@example.com", "Not Yet", 30,
-                ROW.getAndIncrement() + "B", null, null, null, "ECONOMY");
+                TestSeats.free(jdbc, 1L, 1)[0], null, null, null, "ECONOMY");
         mvc.perform(get("/boarding-pass/" + pnr + "/pdf").with(user("ganesh").roles("USER")))
                 .andExpect(status().isConflict())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("after check-in")));

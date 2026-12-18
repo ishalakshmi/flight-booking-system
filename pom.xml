@@ -17,8 +17,6 @@
 
     <properties>
         <java.version>17</java.version>
-        <!-- Default app for spring-boot:run and the jar. Run FlightBooking with -Dstart-class=FlightBooking.FlightBookingApplication (see README). -->
-        <start-class>com.aero.AeroApplication</start-class>
         <zxing.version>3.5.3</zxing.version>
         <openpdf.version>1.3.39</openpdf.version>
     </properties>

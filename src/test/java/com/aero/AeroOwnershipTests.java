@@ -30,7 +30,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 class AeroOwnershipTests {
 
-    private static final AtomicInteger ROW = new AtomicInteger(20);
 
     @Autowired private WebApplicationContext context;
     @Autowired private BookingService bookingService;
@@ -44,7 +43,7 @@ class AeroOwnershipTests {
 
     private String ganeshBooking() {
         return bookingService.createBooking(3L, "ganesh", "ganesh@example.com", "Owner Test", 30,
-                ROW.getAndIncrement() + "A", null, null, null, "ECONOMY");
+                TestSeats.free(jdbc, 3L, 1)[0], null, null, null, "ECONOMY");
     }
 
     private String bookingStatus(String pnr) {

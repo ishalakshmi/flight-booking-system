@@ -1,79 +1,958 @@
+
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AERO – Smart Flight Booking System</title>
+
     <link rel="stylesheet" th:href="@{/css/aero.css}">
+
+    <style>
+        /* NAVIGATION */
+        .aero-nav .links {
+            display: flex;
+            align-items: center;
+        }
+
+        .aero-nav .links > a.nav-search-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 38px;
+            height: 38px;
+            margin: 0 12px;
+            padding: 0;
+            border-radius: 50%;
+            color: white;
+            font-size: 29px;
+            font-weight: 600;
+            text-decoration: none;
+            transition: 0.3s ease;
+            cursor: pointer;
+        }
+
+        .aero-nav .links > a.nav-search-icon:hover {
+            background: rgba(255,255,255,0.15);
+            color: #f59e0b;
+            transform: scale(1.12);
+        }
+
+        /* FLIGHT SEARCH PANEL */
+        .flight-search-panel {
+            display: none;
+            position: relative;
+            z-index: 10;
+            width: min(1200px, 94%);
+            margin: 20px auto 30px;
+            padding: 25px;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 18px;
+            box-shadow: 0 12px 35px rgba(15,23,42,0.15);
+            animation: searchOpen 0.35s ease;
+        }
+
+        .flight-search-panel.active {
+            display: block;
+        }
+
+        @keyframes searchOpen {
+            from {
+                opacity: 0;
+                transform: translateY(-12px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .search-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .trip-options {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 22px;
+        }
+
+        .trip-options label {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            color: #334155;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .trip-options input {
+            accent-color: #0284c7;
+        }
+
+        .search-heading {
+            color: #64748b;
+            font-size: 14px;
+        }
+
+        .search-fields {
+            display: grid;
+            grid-template-columns: 1.2fr 1.2fr 1fr 1fr 0.9fr 1fr;
+            border: 1px solid #dbe2ea;
+            border-radius: 14px;
+            overflow: hidden;
+        }
+
+        .search-field {
+            min-width: 0;
+            padding: 17px 15px;
+            border-right: 1px solid #e2e8f0;
+            background: #fff;
+        }
+
+        .search-field:last-child {
+            border-right: none;
+        }
+
+        .search-field label {
+            display: block;
+            margin-bottom: 10px;
+            color: #64748b;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .search-field input,
+        .search-field select {
+            width: 100%;
+            min-width: 0;
+            border: none;
+            outline: none;
+            background: transparent;
+            color: #0f172a;
+            font-size: 17px;
+            font-weight: 700;
+        }
+
+        .search-field input::placeholder {
+            color: #94a3b8;
+            font-weight: 400;
+        }
+
+        .search-field input[type="date"] {
+            font-size: 14px;
+        }
+
+        .search-field small {
+            display: block;
+            margin-top: 8px;
+            color: #94a3b8;
+            font-size: 11px;
+        }
+
+        .search-field select {
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        .search-field input:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        .search-bottom {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-top: 22px;
+        }
+
+        .special-fare-title {
+            margin-bottom: 10px;
+            color: #0f172a;
+            font-size: 14px;
+            font-weight: 700;
+        }
+
+        .special-fares {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 9px;
+        }
+
+        .fare-option {
+            padding: 10px 15px;
+            border: 1px solid #dbe2ea;
+            border-radius: 10px;
+            color: #475569;
+            font-size: 12px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .fare-option:hover,
+        .fare-option.selected {
+            border-color: #0284c7;
+            background: #eff6ff;
+            color: #0284c7;
+        }
+
+        .fare-option strong {
+            display: block;
+            margin-bottom: 4px;
+            font-size: 13px;
+        }
+
+        .search-submit {
+            min-width: 190px;
+            padding: 15px 28px;
+            border: none;
+            border-radius: 30px;
+            background: linear-gradient(135deg,#0284c7,#1d4ed8);
+            color: white;
+            font-size: 15px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 5px 15px rgba(37,99,235,0.25);
+            transition: 0.25s;
+        }
+
+        .search-submit:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 9px 20px rgba(37,99,235,0.3);
+        }
+
+        /* HERO */
+        .hero {
+            position: relative;
+            overflow: hidden;
+            isolation: isolate;
+            min-height: 375px;
+            padding: 105px 20px 100px !important;
+            text-align: center;
+        }
+
+        .hero h1 {
+            position: relative;
+            z-index: 5;
+            margin-top: 0 !important;
+            margin-bottom: 25px !important;
+        }
+
+        .hero p {
+            position: relative;
+            z-index: 5;
+            margin: 0 auto !important;
+        }
+
+        /* FLIGHT GROUP */
+        .flight-group {
+            position: absolute;
+            z-index: 3;
+            width: max-content;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            top: 35px;
+            pointer-events: none;
+            will-change: left, right;
+        }
+
+        .flight-group.top-flight {
+            left: -520px;
+            animation: flyRight 16s linear infinite;
+        }
+
+        .flight-group.bottom-flight {
+            right: -520px;
+            top: auto;
+            bottom: 25px;
+            animation: flyLeft 16s linear infinite;
+        }
+
+        /* AIRPLANE */
+        .plane-icon {
+            position: relative;
+            z-index: 3;
+            color: white;
+            font-size: 35px;
+            line-height: 1;
+            text-shadow: 0 0 12px rgba(255,255,255,0.35);
+        }
+
+        .bottom-flight .plane-icon {
+            transform: scaleX(-1);
+        }
+
+        /* WORD TRAIL */
+        .flight-word-trail {
+            position: relative;
+            z-index: 1;
+            display: inline-block;
+            margin-left: 18px;
+            color: rgba(210,239,255,0.43);
+            font-size: clamp(14px,2vw,23px);
+            font-weight: 900;
+            letter-spacing: 4px;
+            white-space: nowrap;
+            text-shadow: 0 0 8px rgba(160,220,255,0.35),
+                         0 0 20px rgba(110,190,255,0.18);
+            animation: wordWave 2.5s ease-in-out infinite;
+        }
+
+        .top-flight .flight-word-trail {
+            margin-left: 0;
+            margin-right: 18px;
+        }
+
+        .bottom-flight .flight-word-trail {
+            margin-left: 18px;
+        }
+
+        /* SMOKE */
+        .flight-smoke {
+            position: absolute;
+            z-index: 2;
+            top: 50%;
+            left: 34px;
+            width: 100%;
+            height: 13px;
+            transform: translateY(-50%);
+            border-radius: 50%;
+            background: linear-gradient(
+                90deg,
+                transparent 0%,
+                rgba(180,225,255,0.04) 10%,
+                rgba(210,240,255,0.2) 35%,
+                rgba(255,255,255,0.3) 65%,
+                rgba(180,225,255,0.08) 100%
+            );
+            filter: blur(7px);
+            opacity: 0.8;
+            pointer-events: none;
+            animation: smokeWave 2.2s ease-in-out infinite alternate;
+        }
+
+        @keyframes wordWave {
+            0%,100% {
+                transform: translateY(3px);
+                opacity: 0.48;
+            }
+            50% {
+                transform: translateY(-5px);
+                opacity: 0.9;
+                text-shadow: 0 0 12px rgba(180,225,255,0.55),
+                             0 0 25px rgba(110,190,255,0.3);
+            }
+        }
+
+        @keyframes smokeWave {
+            from {
+                opacity: 0.35;
+                filter: blur(5px);
+                height: 8px;
+            }
+            to {
+                opacity: 0.85;
+                filter: blur(10px);
+                height: 16px;
+            }
+        }
+
+        @keyframes flyRight {
+            from { left: -520px; }
+            to { left: calc(100% + 520px); }
+        }
+
+        @keyframes flyLeft {
+            from { right: -520px; }
+            to { right: calc(100% + 520px); }
+        }
+
+        .container {
+            position: relative;
+            z-index: 2;
+        }
+
+        /* RESPONSIVE */
+        @media (max-width: 1000px) {
+            .search-fields {
+                grid-template-columns: repeat(3,1fr);
+            }
+
+            .search-field:nth-child(3) {
+                border-right: none;
+            }
+
+            .search-field:nth-child(-n+3) {
+                border-bottom: 1px solid #e2e8f0;
+            }
+        }
+
+        @media (max-width: 700px) {
+            .hero {
+                min-height: 330px;
+                padding: 95px 15px 85px !important;
+            }
+
+            .hero h1 {
+                font-size: 28px;
+            }
+
+            .hero p {
+                font-size: 14px;
+            }
+
+            .plane-icon {
+                font-size: 27px;
+            }
+
+            .flight-word-trail {
+                font-size: 13px;
+                letter-spacing: 2px;
+            }
+
+            .aero-nav .links > a.nav-search-icon {
+                width: 32px;
+                height: 32px;
+                font-size: 26px;
+                margin: 0 5px;
+            }
+
+            .flight-search-panel {
+                padding: 16px;
+                margin-top: 12px;
+            }
+
+            .search-fields {
+                grid-template-columns: repeat(2,minmax(0,1fr));
+            }
+
+            .search-field {
+                padding: 13px 10px;
+                border-bottom: 1px solid #e2e8f0;
+            }
+
+            .search-field:nth-child(odd) {
+                border-right: 1px solid #e2e8f0;
+            }
+
+            .search-field:nth-child(even) {
+                border-right: none;
+            }
+
+            .search-field:nth-child(3) {
+                border-right: 1px solid #e2e8f0;
+            }
+
+            .search-field input,
+            .search-field select {
+                font-size: 14px;
+            }
+
+            .search-field input[type="date"] {
+                font-size: 12px;
+            }
+
+            .search-submit {
+                width: 100%;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .flight-group,
+            .flight-word-trail,
+            .flight-smoke {
+                animation: none !important;
+            }
+        }
+    </style>
 </head>
+
 <body>
+
+<!-- NAVIGATION -->
 <nav class="aero-nav">
-    <a class="brand" th:href="@{/}">AERO<span>✈</span></a>
+
+    <a class="brand" th:href="@{/}">
+        AERO<span>✈</span>
+    </a>
+
     <div class="links">
+
         <a th:href="@{/}">Home</a>
+
         <a th:href="@{/flights/search}">Flights</a>
+
         <a th:href="@{/track/AERO101}">Live Tracking</a>
+
         <a th:href="@{/my-trips}">My Trips</a>
         <a th:href="@{/flightbooking/index.html}">FlightBooking</a>
-        <a sec:authorize="hasRole('ADMIN')" th:href="@{/admin}">Admin</a>
-        <a sec:authorize="!isAuthenticated()" th:href="@{/login}">Sign In</a>
-        <form sec:authorize="isAuthenticated()" th:action="@{/logout}" method="post" style="display:inline;margin-left:1rem;">
-            <button class="btn btn-gold" type="submit" style="padding:0.35rem 0.85rem;">Logout</button>
+
+        <a href="javascript:void(0)"
+           class="nav-search-icon"
+           id="navSearchButton"
+           title="Search Flights"
+           aria-label="Open Flight Search"
+           aria-expanded="false">
+            ⌕
+        </a>
+
+        <a sec:authorize="hasRole('ADMIN')"
+           th:href="@{/admin}">
+            Admin
+        </a>
+
+        <a sec:authorize="!isAuthenticated()"
+           th:href="@{/login}">
+            Sign In
+        </a>
+
+        <form sec:authorize="isAuthenticated()"
+              th:action="@{/logout}"
+              method="post"
+              style="display:inline;margin-left:1rem;">
+
+            <button class="btn btn-gold"
+                    type="submit"
+                    style="padding:0.35rem 0.85rem;">
+                Logout
+            </button>
+
         </form>
+
     </div>
 </nav>
 
-<section class="hero">
-    <div class="flying-plane">✈</div>
-    <h1>Discover Your Flight Experience</h1>
-    <p>Smart flight booking, interactive seat maps, passenger-wise meals, individual tracking &amp; digital boarding passes.</p>
+
+<!-- EXPANDABLE FLIGHT SEARCH -->
+<section class="flight-search-panel" id="flightSearchPanel">
+
+    <form th:action="@{/flights/search}"
+          method="get"
+          id="flightSearchForm">
+
+        <div class="search-top">
+
+            <div class="trip-options">
+
+                <label>
+                    <input type="radio"
+                           name="tripType"
+                           value="ONE_WAY"
+                           checked
+                           id="oneWay">
+                    One Way
+                </label>
+
+                <label>
+                    <input type="radio"
+                           name="tripType"
+                           value="ROUND_TRIP"
+                           id="roundTrip">
+                    Round Trip
+                </label>
+
+            </div>
+
+            <div class="search-heading">
+                Book Domestic &amp; International Flights
+            </div>
+
+        </div>
+
+        <div class="search-fields">
+
+            <div class="search-field">
+                <label for="origin">FROM</label>
+                <input type="text"
+                       id="origin"
+                       name="origin"
+                       placeholder="City or airport code"
+                       list="airportSuggestions"
+                       required>
+                <small>Departure city / airport</small>
+            </div>
+
+            <div class="search-field">
+                <label for="destination">TO</label>
+                <input type="text"
+                       id="destination"
+                       name="destination"
+                       placeholder="City or airport code"
+                       list="airportSuggestions"
+                       required>
+                <small>Destination city / airport</small>
+            </div>
+
+            <datalist id="airportSuggestions">
+                <option value="MAA">
+                <option value="DEL">
+                <option value="BOM">
+                <option value="BLR">
+                <option value="HYD">
+                <option value="COK">
+                <option value="GOI">
+                <option value="CCU">
+            </datalist>
+
+            <div class="search-field">
+                <label for="departureDate">DEPARTURE</label>
+                <input type="date"
+                       id="departureDate"
+                       name="departureDate"
+                       required>
+                <small>Select departure date</small>
+            </div>
+
+            <div class="search-field">
+                <label for="returnDate">RETURN</label>
+                <input type="date"
+                       id="returnDate"
+                       name="returnDate"
+                       disabled>
+                <small id="returnHint">
+                    Select Round Trip to add return date
+                </small>
+            </div>
+
+            <div class="search-field">
+                <label for="travellers">TRAVELLERS</label>
+                <select id="travellers" name="travellers">
+                    <option value="1">1 Traveller</option>
+                    <option value="2">2 Travellers</option>
+                    <option value="3">3 Travellers</option>
+                    <option value="4">4 Travellers</option>
+                    <option value="5">5 Travellers</option>
+                    <option value="6">6 Travellers</option>
+                    <option value="7">7 Travellers</option>
+                    <option value="8">8 Travellers</option>
+                    <option value="9">9 Travellers</option>
+                </select>
+                <small>Adults and children</small>
+            </div>
+
+            <div class="search-field">
+                <label for="cabinClass">CABIN CLASS</label>
+                <select id="cabinClass" name="cabinClass">
+                    <option value="ECONOMY">Economy</option>
+                    <option value="PREMIUM_ECONOMY">Premium Economy</option>
+                    <option value="BUSINESS">Business</option>
+                    <option value="FIRST">First Class</option>
+                </select>
+                <small>Select travel class</small>
+            </div>
+
+        </div>
+
+        <div class="search-bottom">
+
+            <div>
+                <div class="special-fare-title">
+                    Select a special fare
+                </div>
+
+                <div class="special-fares">
+
+                    <div class="fare-option selected" data-fare="REGULAR">
+                        <strong>Regular</strong>
+                        Regular fares
+                    </div>
+
+                    <div class="fare-option" data-fare="STUDENT">
+                        <strong>Student</strong>
+                        Extra discounts
+                    </div>
+
+                    <div class="fare-option" data-fare="ARMED_FORCES">
+                        <strong>Armed Forces</strong>
+                        Special discounts
+                    </div>
+
+                    <div class="fare-option" data-fare="SENIOR">
+                        <strong>Senior Citizen</strong>
+                        Special discounts
+                    </div>
+
+                </div>
+            </div>
+
+            <button type="submit" class="search-submit">
+                SEARCH FLIGHTS ✈
+            </button>
+
+        </div>
+
+    </form>
+
 </section>
 
-<div class="search-card">
-    <form th:action="@{/flights/search}" method="get" class="form-row">
-        <div>
-            <label>From (Airport Code)</label>
-            <input type="text" name="origin" placeholder="e.g. MAA, DEL, BOM">
-        </div>
-        <div>
-            <label>To (Airport Code)</label>
-            <input type="text" name="destination" placeholder="e.g. DEL, DXB, SIN">
-        </div>
-        <div>
-            <button class="btn btn-primary" type="submit" style="width:100%;">Search Flights</button>
-        </div>
-    </form>
-</div>
 
+<!-- HERO SECTION -->
+<section class="hero">
+
+    <div class="flight-group top-flight">
+
+        <span class="flight-word-trail">
+            INOVATE SOLUTION TECHNOLOGY
+        </span>
+
+        <span class="plane-icon">✈</span>
+
+        <span class="flight-smoke"></span>
+
+    </div>
+
+    <h1>Discover Your Flight Experience</h1>
+
+    <p>
+        Smart flight booking, interactive seat maps,
+        passenger-wise meals, individual tracking
+        &amp; digital boarding passes.
+    </p>
+
+    <div class="flight-group bottom-flight">
+
+        <span class="plane-icon">✈</span>
+
+        <span class="flight-word-trail">
+            INOVATE SOLUTION TECHNOLOGY
+        </span>
+
+        <span class="flight-smoke"></span>
+
+    </div>
+
+</section>
+
+
+<!-- MAIN CONTENT -->
 <div class="container">
-    <h2 style="margin-bottom:1rem;color:var(--navy);">Upcoming AERO Flights</h2>
+
+    <h2 style="margin-bottom:1rem;color:var(--navy);">
+        Upcoming AERO Flights
+    </h2>
+
     <div class="grid">
+
         <div class="card" th:each="f : ${flights}">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;">
-                <strong th:text="${f.flightNumber}" style="font-size:1.15rem;color:var(--navy);">AERO101</strong>
-                <span class="badge badge-ok" th:text="${f.status}">ON_TIME</span>
+
+            <div style="display:flex;
+                        justify-content:space-between;
+                        align-items:center;
+                        margin-bottom:0.5rem;">
+
+                <strong th:text="${f.flightNumber}"
+                        style="font-size:1.15rem;color:var(--navy);">
+                    AERO101
+                </strong>
+
+                <span class="badge badge-ok"
+                      th:text="${f.status}">
+                    ON_TIME
+                </span>
+
             </div>
-            <p style="font-size:1.1rem;font-weight:700;margin:0.4rem 0;"
-               th:text="${f.originCode + ' → ' + f.destinationCode}">MAA → DEL</p>
-            <p style="color:#64748b;font-size:0.9rem;" th:text="${f.aircraftModel + ' • ' + f.aircraftReg}">A320neo</p>
-            <p style="margin:0.5rem 0;"><strong>Fare:</strong> ₹<span th:text="${f.fare}">5400</span> |
-               <strong>Seats left:</strong> <span th:text="${f.availableSeats()}">30</span></p>
+
+            <p style="font-size:1.1rem;
+                      font-weight:700;
+                      margin:0.4rem 0;"
+               th:text="${f.originCode + ' → ' + f.destinationCode}">
+                MAA → DEL
+            </p>
+
+            <p style="color:#64748b;font-size:0.9rem;"
+               th:text="${f.aircraftModel + ' • ' + f.aircraftReg}">
+                A320neo
+            </p>
+
+            <p style="margin:0.5rem 0;">
+                <strong>Fare:</strong>
+                ₹<span th:text="${f.fare}">5400</span>
+                |
+                <strong>Seats left:</strong>
+                <span th:text="${f.availableSeats()}">30</span>
+            </p>
+
             <div style="display:flex;gap:0.5rem;margin-top:0.8rem;">
-                <a class="btn btn-primary" th:href="@{'/flights/' + ${f.id} + '/book'}">Book Seat</a>
-                <a class="btn btn-outline" th:href="@{'/track/' + ${f.flightNumber}}">Track</a>
+
+                <a class="btn btn-primary"
+                   th:href="@{'/flights/' + ${f.id} + '/book'}">
+                    Book Seat
+                </a>
+
+                <a class="btn btn-outline"
+                   th:href="@{'/track/' + ${f.flightNumber}}">
+                    Track
+                </a>
+
             </div>
+
         </div>
+
     </div>
 
-    <h2 style="margin:2.5rem 0 1rem;color:var(--navy);">In-Flight Dining Preview</h2>
+
+    <!-- IN-FLIGHT DINING -->
+    <h2 style="margin:2.5rem 0 1rem;color:var(--navy);">
+        In-Flight Dining Preview
+    </h2>
+
     <div class="grid">
+
         <div class="card" th:each="m : ${meals}">
-            <span class="badge badge-demo" th:text="${m.category}">VEGETARIAN</span>
-            <h3 style="margin:0.5rem 0;" th:text="${m.name}">Meal</h3>
-            <p style="color:#64748b;font-size:0.9rem;" th:text="${m.description}">Desc</p>
-            <p style="margin-top:0.6rem;font-weight:700;">₹<span th:text="${m.price}">350</span></p>
+
+            <span class="badge badge-demo"
+                  th:text="${m.category}">
+                VEGETARIAN
+            </span>
+
+            <h3 style="margin:0.5rem 0;"
+                th:text="${m.name}">
+                Meal
+            </h3>
+
+            <p style="color:#64748b;font-size:0.9rem;"
+               th:text="${m.description}">
+                Description
+            </p>
+
+            <p style="margin-top:0.6rem;font-weight:700;">
+                ₹<span th:text="${m.price}">350</span>
+            </p>
+
         </div>
+
     </div>
+
 </div>
-<footer>© 2026 AERO – Smart Flight Booking &amp; Airline Management System | Demo &amp; Educational Project</footer>
+
+
+<!-- FOOTER -->
+<footer>
+    © 2026 AERO – Smart Flight Booking &amp;
+    Airline Management System |
+    Demo &amp; Educational Project
+</footer>
+
+
+<!-- SEARCH PANEL JAVASCRIPT -->
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const searchButton = document.getElementById("navSearchButton");
+    const searchPanel = document.getElementById("flightSearchPanel");
+
+    const oneWay = document.getElementById("oneWay");
+    const roundTrip = document.getElementById("roundTrip");
+
+    const departureDate = document.getElementById("departureDate");
+    const returnDate = document.getElementById("returnDate");
+    const returnHint = document.getElementById("returnHint");
+
+    // Open and close search panel.
+    searchButton.addEventListener("click", function () {
+
+        searchPanel.classList.toggle("active");
+
+        const isOpen = searchPanel.classList.contains("active");
+
+        searchButton.setAttribute("aria-expanded", isOpen);
+
+        if (isOpen) {
+            searchPanel.scrollIntoView({
+                behavior: "smooth",
+                block: "start"
+            });
+        }
+    });
+
+    // Prevent selecting past departure dates.
+    const today = new Date();
+    const localToday = new Date(
+        today.getTime() - today.getTimezoneOffset() * 60000
+    ).toISOString().split("T")[0];
+
+    departureDate.min = localToday;
+    returnDate.min = localToday;
+
+    // Update return date availability.
+    function updateTripType() {
+
+        if (roundTrip.checked) {
+
+            returnDate.disabled = false;
+            returnDate.required = true;
+            returnHint.textContent = "Select your return date";
+
+        } else {
+
+            returnDate.disabled = true;
+            returnDate.required = false;
+            returnDate.value = "";
+            returnHint.textContent = "One-way journey";
+
+        }
+    }
+
+    oneWay.addEventListener("change", updateTripType);
+    roundTrip.addEventListener("change", updateTripType);
+
+    departureDate.addEventListener("change", function () {
+
+        returnDate.min = departureDate.value;
+
+        if (returnDate.value &&
+            returnDate.value < departureDate.value) {
+            returnDate.value = "";
+        }
+
+    });
+
+    // Validate return date.
+    returnDate.addEventListener("change", function () {
+
+        if (returnDate.value &&
+            returnDate.value < departureDate.value) {
+
+            alert("Return date cannot be before departure date.");
+            returnDate.value = "";
+
+        }
+
+    });
+
+    // Special fare selection UI.
+    document.querySelectorAll(".fare-option").forEach(function (option) {
+
+        option.addEventListener("click", function () {
+
+            document.querySelectorAll(".fare-option").forEach(function (item) {
+                item.classList.remove("selected");
+            });
+
+            option.classList.add("selected");
+
+        });
+
+    });
+
+    updateTripType();
+
+});
+</script>
+
 </body>
 </html>
