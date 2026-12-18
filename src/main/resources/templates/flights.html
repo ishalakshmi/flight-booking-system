@@ -1,23 +1,541 @@
+
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head><meta charset="UTF-8"><title>Search Flights – AERO</title><link rel="stylesheet" th:href="@{/css/aero.css}"></head>
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Available Flights – AERO</title>
+
+    <link rel="stylesheet" th:href="@{/css/aero.css}">
+
+    <style>
+        body {
+            background: #f1f5f9;
+        }
+
+        .results-container {
+            max-width: 1200px;
+            margin: 40px auto;
+            padding: 0 20px;
+        }
+
+        .results-heading {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .results-heading h2 {
+            color: #0f172a;
+            margin: 0;
+        }
+
+        .search-summary {
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 17px 20px;
+            margin-bottom: 25px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 25px;
+        }
+
+        .summary-item small {
+            display: block;
+            color: #64748b;
+            margin-bottom: 5px;
+            font-size: 12px;
+        }
+
+        .summary-item strong {
+            color: #0f172a;
+            font-size: 15px;
+        }
+
+        .flight-results {
+            display: grid;
+            gap: 18px;
+        }
+
+        .flight-card {
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 16px;
+            padding: 22px;
+            box-shadow: 0 5px 18px rgba(15,23,42,0.05);
+            transition: 0.25s ease;
+        }
+
+        .flight-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 25px rgba(15,23,42,0.1);
+        }
+
+        .flight-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 22px;
+        }
+
+        .airline-name {
+            color: #0f172a;
+            font-weight: 800;
+            font-size: 17px;
+        }
+
+        .flight-number {
+            color: #64748b;
+            font-size: 13px;
+            margin-top: 5px;
+        }
+
+        .flight-route {
+            display: grid;
+            grid-template-columns: 1fr 1.3fr 1fr;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .route-point strong {
+            display: block;
+            color: #0f172a;
+            font-size: 24px;
+        }
+
+        .route-point span {
+            display: block;
+            color: #64748b;
+            font-size: 13px;
+            margin-top: 5px;
+        }
+
+        .route-point.right {
+            text-align: right;
+        }
+
+        .route-middle {
+            text-align: center;
+            color: #64748b;
+            font-size: 12px;
+        }
+
+        .route-line {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 9px 0;
+        }
+
+        .route-line::before,
+        .route-line::after {
+            content: "";
+            flex: 1;
+            height: 1px;
+            background: #cbd5e1;
+        }
+
+        .route-plane {
+            color: #0284c7;
+            font-size: 19px;
+        }
+
+        .flight-info {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 22px;
+            padding: 15px 0;
+            border-top: 1px solid #e2e8f0;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .info-item small {
+            display: block;
+            color: #94a3b8;
+            font-size: 11px;
+            margin-bottom: 5px;
+        }
+
+        .info-item strong {
+            color: #334155;
+            font-size: 13px;
+        }
+
+        .flight-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-top: 18px;
+        }
+
+        .fare strong {
+            display: block;
+            color: #0f172a;
+            font-size: 25px;
+        }
+
+        .fare small {
+            color: #64748b;
+        }
+
+        .flight-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .book-button {
+            background: #075fc5;
+            color: white;
+            padding: 12px 23px;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: 700;
+        }
+
+        .book-button:hover {
+            background: #064b9c;
+        }
+
+        .track-button {
+            border: 1px solid #cbd5e1;
+            color: #334155;
+            padding: 12px 20px;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        .track-button:hover {
+            background: #f1f5f9;
+        }
+
+        .empty-results {
+            background: white;
+            padding: 55px 20px;
+            border-radius: 16px;
+            text-align: center;
+        }
+
+        .empty-results h3 {
+            color: #0f172a;
+            margin-bottom: 10px;
+        }
+
+        .empty-results p {
+            color: #64748b;
+        }
+
+        .back-link {
+            display: inline-block;
+            margin-top: 15px;
+            color: #075fc5;
+            font-weight: 700;
+            text-decoration: none;
+        }
+
+        @media(max-width:600px) {
+            .flight-card {
+                padding: 16px;
+            }
+
+            .flight-route {
+                gap: 7px;
+            }
+
+            .route-point strong {
+                font-size: 19px;
+            }
+
+            .route-point span {
+                font-size: 11px;
+            }
+
+            .flight-footer {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            .flight-actions {
+                width: 100%;
+            }
+
+            .book-button,
+            .track-button {
+                text-align: center;
+                flex: 1;
+            }
+        }
+    </style>
+</head>
+
 <body>
+
 <nav class="aero-nav">
-    <a class="brand" th:href="@{/}">AERO<span>✈</span></a>
-    <div class="links"><a th:href="@{/}">Home</a><a th:href="@{/my-trips}">My Trips</a><a th:href="@{/track/AERO101}">Tracking</a></div>
-</nav>
-<div class="container">
-    <h2 style="margin-bottom:1rem;">Available Flights</h2>
-    <div class="grid">
-        <div class="card" th:each="f : ${flights}">
-            <strong th:text="${f.flightNumber}">AERO101</strong>
-            <span class="badge badge-ok" th:text="${f.status}" style="float:right;">ON_TIME</span>
-            <h3 style="margin:0.5rem 0;" th:text="${f.originCode + ' (' + f.originCity + ') → ' + f.destinationCode + ' (' + f.destinationCity + ')'}">Route</h3>
-            <p style="color:#64748b;font-size:0.9rem;" th:text="${'Gate ' + f.gate + ' • ' + f.aircraftModel + ' • ' + f.baggageAllowance}">Info</p>
-            <p style="margin:0.5rem 0;"><strong>Fare:</strong> ₹<span th:text="${f.fare}">5400</span> • <strong>Available Seats:</strong> <span th:text="${f.availableSeats()}">30</span></p>
-            <a class="btn btn-primary" th:href="@{'/flights/' + ${f.id} + '/book'}">Select Seat &amp; Book</a>
-            <a class="btn btn-outline" th:href="@{'/track/' + ${f.flightNumber}}">Track</a>
-        </div>
+
+    <a class="brand" th:href="@{/}">
+        AERO<span>✈</span>
+    </a>
+
+    <div class="links">
+        <a th:href="@{/}">Home</a>
+        <a th:href="@{/my-trips}">My Trips</a>
+        <a th:href="@{/track/AERO101}">Tracking</a>
     </div>
+
+</nav>
+
+
+<div class="results-container">
+
+    <div class="results-heading">
+
+        <div>
+            <h2>Available Flights ✈</h2>
+
+            <p style="color:#64748b;margin-top:7px;">
+                Choose your preferred flight and book your journey.
+            </p>
+        </div>
+
+        <a th:href="@{/}" class="btn btn-outline">
+            ← Modify Search
+        </a>
+
+    </div>
+
+
+    <!-- SEARCH SUMMARY -->
+    <div class="search-summary">
+
+        <div class="summary-item">
+            <small>FROM</small>
+            <strong th:text="${origin != null && !#strings.isEmpty(origin) ? origin : 'Any airport'}">
+                MAA
+            </strong>
+        </div>
+
+        <div class="summary-item">
+            <small>TO</small>
+            <strong th:text="${destination != null && !#strings.isEmpty(destination) ? destination : 'Any airport'}">
+                DEL
+            </strong>
+        </div>
+
+        <div class="summary-item">
+            <small>DEPARTURE DATE</small>
+            <strong th:text="${departureDate != null && !#strings.isEmpty(departureDate) ? departureDate : 'Any date'}">
+                Date
+            </strong>
+        </div>
+
+        <div class="summary-item">
+            <small>TRAVELLERS</small>
+            <strong th:text="${travellers != null ? travellers : 1}">
+                1
+            </strong>
+        </div>
+
+        <div class="summary-item">
+            <small>CLASS</small>
+            <strong th:text="${cabinClass != null ? cabinClass : 'ECONOMY'}">
+                ECONOMY
+            </strong>
+        </div>
+
+    </div>
+
+
+    <!-- FLIGHT RESULTS -->
+    <div class="flight-results"
+         th:if="${!#lists.isEmpty(flights)}">
+
+        <div class="flight-card" th:each="f : ${flights}">
+
+            <div class="flight-header">
+
+                <div>
+                    <div class="airline-name"
+                         th:text="${f.airline}">
+                        AERO Airlines
+                    </div>
+
+                    <div class="flight-number"
+                         th:text="${f.flightNumber}">
+                        AERO101
+                    </div>
+                </div>
+
+                <span class="badge badge-ok"
+                      th:text="${f.status}">
+                    ON_TIME
+                </span>
+
+            </div>
+
+
+            <!-- ROUTE -->
+            <div class="flight-route">
+
+                <div class="route-point">
+
+                    <strong th:text="${#temporals.format(f.departAt,'hh:mm a')}">
+                        08:30 AM
+                    </strong>
+
+                    <span th:text="${f.originCode}">
+                        MAA
+                    </span>
+
+                    <span th:text="${f.originCity}">
+                        Chennai
+                    </span>
+
+                </div>
+
+
+                <div class="route-middle">
+
+                    <span>Flight Journey</span>
+
+                    <div class="route-line">
+                        <span class="route-plane">✈</span>
+                    </div>
+
+                    <span th:text="${f.aircraftModel}">
+                        Aircraft
+                    </span>
+
+                </div>
+
+
+                <div class="route-point right">
+
+                    <strong th:text="${#temporals.format(f.arriveAt,'hh:mm a')}">
+                        11:15 AM
+                    </strong>
+
+                    <span th:text="${f.destinationCode}">
+                        DEL
+                    </span>
+
+                    <span th:text="${f.destinationCity}">
+                        Delhi
+                    </span>
+
+                </div>
+
+            </div>
+
+
+            <!-- FLIGHT INFORMATION -->
+            <div class="flight-info">
+
+                <div class="info-item">
+                    <small>GATE</small>
+                    <strong th:text="${f.gate != null ? f.gate : 'TBA'}">
+                        A1
+                    </strong>
+                </div>
+
+                <div class="info-item">
+                    <small>AIRCRAFT</small>
+                    <strong th:text="${f.aircraftModel}">
+                        A320neo
+                    </strong>
+                </div>
+
+                <div class="info-item">
+                    <small>BAGGAGE</small>
+                    <strong th:text="${f.baggageAllowance}">
+                        15 KG
+                    </strong>
+                </div>
+
+                <div class="info-item">
+                    <small>AVAILABLE SEATS</small>
+                    <strong th:text="${f.availableSeats()}">
+                        30
+                    </strong>
+                </div>
+
+                <div class="info-item">
+                    <small>DEPARTURE DATE</small>
+                    <strong th:text="${#temporals.format(f.departAt,'dd MMM yyyy')}">
+                        18 Dec 2026
+                    </strong>
+                </div>
+
+            </div>
+
+
+            <!-- FARE AND ACTIONS -->
+            <div class="flight-footer">
+
+                <div class="fare">
+                    <small>Starting fare / person</small>
+
+                    <strong>
+                        ₹<span th:text="${f.fare}">5400</span>
+                    </strong>
+                </div>
+
+                <div class="flight-actions">
+
+                    <a class="track-button"
+                       th:href="@{'/track/' + ${f.flightNumber}}">
+                        Track Flight
+                    </a>
+
+                    <a class="book-button"
+                       th:if="${f.availableSeats() > 0}"
+                       th:href="@{'/flights/' + ${f.id} + '/book'}">
+                        Book Now →
+                    </a>
+
+                    <span class="track-button"
+                          th:if="${f.availableSeats() <= 0}">
+                        Sold Out
+                    </span>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- NO FLIGHTS -->
+    <div class="empty-results"
+         th:if="${#lists.isEmpty(flights)}">
+
+        <h3>No Flights Found</h3>
+
+        <p>
+            Sorry! No flights match your selected route and date.
+            Try changing your departure date or destination.
+        </p>
+
+        <a th:href="@{/}" class="back-link">
+            Search Again →
+        </a>
+
+    </div>
+
 </div>
-</body></html>
+
+</body>
+</html>

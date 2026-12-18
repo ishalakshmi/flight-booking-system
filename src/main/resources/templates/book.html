@@ -1,80 +1,633 @@
+
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head><meta charset="UTF-8"><title>Book Seat – AERO</title><link rel="stylesheet" th:href="@{/css/aero.css}"></head>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Group Flight Booking - AERO</title>
+
+    <link rel="stylesheet" th:href="@{/css/aero.css}">
+
+    <style>
+        .booking-wrap {
+            max-width: 1000px;
+            margin: 32px auto;
+        }
+
+        .booking-card {
+            background: #fff;
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: 0 8px 28px rgba(15,23,42,.08);
+            margin-bottom: 20px;
+        }
+
+        .passenger-card {
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 18px;
+            margin-top: 18px;
+        }
+
+        .passenger-heading {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .passenger-heading h3 {
+            margin: 0;
+        }
+
+        .field-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0,1fr));
+            gap: 14px;
+        }
+
+        .field-grid label,
+        .top-controls label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 6px;
+        }
+
+        .field-grid input,
+        .field-grid select,
+        .top-controls select,
+        .top-controls input {
+            width: 100%;
+            padding: 11px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+        }
+
+        .top-controls {
+            display: grid;
+            grid-template-columns: repeat(3,minmax(0,1fr));
+            gap: 14px;
+            align-items: end;
+        }
+
+        .seat-grid {
+            display: grid;
+            grid-template-columns: repeat(6,42px);
+            gap: 9px;
+            margin: 14px 0;
+        }
+
+        .seat {
+            height: 38px;
+            border: 1px solid #94a3b8;
+            border-radius: 7px;
+            cursor: pointer;
+            background: #f8fafc;
+            color: #0f172a;
+            font-weight: 700;
+        }
+
+        .seat.occupied {
+            background: #fee2e2;
+            border-color: #ef4444;
+            color: #991b1b;
+            cursor: not-allowed;
+        }
+
+        .seat.taken-by-other {
+            background: #e2e8f0;
+            cursor: not-allowed;
+        }
+
+        .seat.selected {
+            background: #0f766e;
+            border-color: #0f766e;
+            color: white;
+        }
+
+        .seat-legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            font-size: 13px;
+        }
+
+        .legend-dot {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+            margin-right: 5px;
+        }
+
+        .seat-status,
+        .muted {
+            color: #64748b;
+        }
+
+        .total-line {
+            display: flex;
+            justify-content: space-between;
+            font-weight: 700;
+            font-size: 18px;
+            margin: 18px 0;
+        }
+
+        @media(max-width:650px) {
+            .field-grid,
+            .top-controls {
+                grid-template-columns: 1fr;
+            }
+
+            .booking-card {
+                padding: 16px;
+            }
+
+            .seat-grid {
+                grid-template-columns: repeat(6,36px);
+                gap: 6px;
+            }
+        }
+    </style>
+</head>
+
 <body>
+
 <nav class="aero-nav">
     <a class="brand" th:href="@{/}">AERO<span>✈</span></a>
-    <div class="links"><a th:href="@{/}">Home</a><a th:href="@{/my-trips}">My Trips</a></div>
-</nav>
-<div class="container" style="max-width:760px;">
-    <div th:if="${error}" class="alert alert-error" th:text="${error}"></div>
-    <div class="card">
-        <h2 th:text="${'Book Flight ' + flight.flightNumber + ' (' + flight.originCode + ' → ' + flight.destinationCode + ')'}">Book</h2>
-        <p style="color:#64748b;margin-bottom:1.25rem;"
-           th:text="${flight.aircraftModel + ' • Base Fare ₹' + flight.fare + ' • ' + flight.baggageAllowance}">Info</p>
 
-        <form th:action="@{'/flights/' + ${flight.id} + '/book'}" method="post" style="display:grid;gap:1rem;">
-            <div class="form-row">
-                <div><label>Passenger Full Name</label><input name="passengerName" required placeholder="e.g. Ganesh Kumar"></div>
-                <div><label>Age</label><input name="age" type="number" min="1" max="120" required value="28"></div>
-            </div>
-            <div class="form-row">
-                <div><label>Contact Email</label><input name="contactEmail" type="email" required value="ganesh@example.com"></div>
-                <div><label>Travel Class</label>
-                    <select name="travelClass">
-                        <option value="ECONOMY">Economy</option>
-                        <option value="PREMIUM_ECONOMY">Premium Economy</option>
-                        <option value="BUSINESS">Business</option>
-                    </select>
-                </div>
+    <div class="links">
+        <a th:href="@{/}">Home</a>
+        <a th:href="@{/my-trips}">My Trips</a>
+    </div>
+</nav>
+
+<div class="container booking-wrap">
+
+    <div th:if="${error}"
+         class="alert alert-error"
+         th:text="${error}">
+    </div>
+
+    <!-- FLIGHT DETAILS -->
+
+    <div class="booking-card">
+
+        <h2 th:text="${'Book Flight ' + flight.flightNumber
+            + ' (' + flight.originCode + ' → '
+            + flight.destinationCode + ')'}">
+            Book Flight
+        </h2>
+
+        <p class="muted"
+           th:text="${flight.airline + ' • '
+           + flight.aircraftModel + ' • Base fare ₹'
+           + flight.fare + ' per passenger'}">
+        </p>
+
+        <p class="muted" th:text="${flight.baggageAllowance}"></p>
+
+        <div class="top-controls">
+
+            <div>
+                <label for="passengerCount">
+                    Number of passengers
+                </label>
+
+                <select id="passengerCount">
+                    <option value="1">1 Passenger</option>
+                    <option value="2">2 Passengers</option>
+                    <option value="3">3 Passengers</option>
+                </select>
             </div>
 
             <div>
-                <label><strong>Select Seat</strong> (Unique per flight)</label>
-                <input type="hidden" id="seatInput" name="seatNumber" required value="1A">
-                <div class="seat-grid" id="seatGrid"></div>
-                <small style="color:#64748b;">Selected seat: <strong id="selectedSeatLabel">1A</strong></small>
+                <label for="contactEmail">
+                    Booking Contact Email
+                </label>
+
+                <input
+                    form="groupBookingForm"
+                    id="contactEmail"
+                    name="contactEmail"
+                    type="email"
+                    required
+                    placeholder="name@example.com">
             </div>
 
-            <div class="form-row">
-                <div><label>Passenger Meal Preference</label>
-                    <select name="mealId">
-                        <option value="">No Meal</option>
-                        <option th:each="m : ${meals}" th:value="${m.id}" th:text="${m.name + ' (' + m.category + ') +₹' + m.price}"></option>
-                    </select>
-                </div>
-                <div><label>Extra Checked Baggage (kg) — ₹<span th:text="${flight.extraBaggageRatePerKg}">450</span>/kg</label>
-                    <input name="extraBaggageKg" type="number" min="0" max="50" value="0">
-                </div>
+            <div>
+                <label for="travelClass">
+                    Travel Class
+                </label>
+
+                <select
+                    form="groupBookingForm"
+                    id="travelClass"
+                    name="travelClass">
+
+                    <option value="ECONOMY">Economy</option>
+                    <option value="PREMIUM_ECONOMY">Premium Economy</option>
+                    <option value="BUSINESS">Business</option>
+
+                </select>
             </div>
-            <div class="form-row">
-                <div><label>Allergy Info</label><input name="allergyInfo" placeholder="e.g. Peanut allergy / None"></div>
-                <div><label>Special Instructions</label><input name="specialInstructions" placeholder="e.g. Low spice"></div>
-            </div>
-            <button class="btn btn-primary" type="submit">Confirm Booking &amp; Generate PNR</button>
-        </form>
+
+        </div>
     </div>
+
+    <!-- GROUP BOOKING FORM -->
+
+    <form
+        id="groupBookingForm"
+        th:action="@{'/flights/' + ${flight.id} + '/book'}"
+        method="post">
+
+        <div id="passengerForms"></div>
+
+        <!-- SEAT LEGEND AND TOTAL -->
+
+        <div class="booking-card">
+
+            <h3>Seat Information</h3>
+
+            <div class="seat-legend">
+
+                <span>
+                    <i class="legend-dot"
+                       style="background:#f8fafc;border:1px solid #94a3b8">
+                    </i>
+                    Available
+                </span>
+
+                <span>
+                    <i class="legend-dot"
+                       style="background:#0f766e">
+                    </i>
+                    Selected
+                </span>
+
+                <span>
+                    <i class="legend-dot"
+                       style="background:#fee2e2;border:1px solid #ef4444">
+                    </i>
+                    Occupied
+                </span>
+
+                <span>
+                    <i class="legend-dot"
+                       style="background:#e2e8f0">
+                    </i>
+                    Selected by another passenger
+                </span>
+
+            </div>
+
+            <div class="total-line">
+                <span>Estimated Total (Base Fare Only)</span>
+
+                <span
+                    id="totalFare"
+                    th:attr="data-fare=${flight.fare}"
+                    th:text="${'₹' + flight.fare}">
+                    ₹0
+                </span>
+            </div>
+
+            <p class="muted">
+                Meal and extra baggage charges will be added
+                to the final booking amount.
+            </p>
+
+            <button class="btn btn-primary" type="submit">
+                Confirm Group Booking &amp; Generate One PNR
+            </button>
+
+        </div>
+
+    </form>
+
 </div>
+
+<!-- JAVASCRIPT -->
+
 <script th:inline="javascript">
+
+    const mealsData = [];
+
+    /*[# th:each="m : ${meals}"]*/
+
+    mealsData.push({
+        id: /*[[${m.id}]]*/ 0,
+        label: /*[[${m.name + ' (' + m.category + ') +₹' + m.price}]]*/ 'Meal',
+        price: Number(/*[[${m.price}]]*/ 0)
+    });
+
+    /*[/]*/
+
     const occupied = /*[[${occupiedSeats}]]*/ [];
-    const grid = document.getElementById('seatGrid');
-    const seatInput = document.getElementById('seatInput');
-    const label = document.getElementById('selectedSeatLabel');
-    const rows = [1, 2, 3, 4, 5], cols = ['A','B','C','D','E','F'];
-    rows.forEach(r => cols.forEach(c => {
-        const s = r + c;
-        const div = document.createElement('div');
-        div.className = 'seat' + (occupied.includes(s) ? ' occupied' : '');
-        div.textContent = s;
-        if (!occupied.includes(s)) {
-            div.onclick = () => {
-                document.querySelectorAll('.seat').forEach(el => el.classList.remove('selected'));
-                div.classList.add('selected');
-                seatInput.value = s;
-                label.textContent = s;
-            };
+
+    const countSelect =
+        document.getElementById('passengerCount');
+
+    const formsContainer =
+        document.getElementById('passengerForms');
+
+    const fare = Number(
+        document.getElementById('totalFare').dataset.fare || 0
+    );
+
+    const seatRows = [1, 2, 3, 4, 5];
+
+    const seatCols = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+    let passengerCount = 1;
+
+    const selections = {};
+
+    // Check if another passenger selected the seat
+
+    function selectedSeatByAnother(seat, currentIndex) {
+
+        return Object.entries(selections).some(
+            ([index, value]) =>
+                Number(index) !== currentIndex &&
+                value === seat
+        );
+
+    }
+
+    // Calculate base fare
+
+    function updateTotal() {
+
+        document.getElementById('totalFare').textContent =
+            '₹' + (fare * passengerCount).toLocaleString('en-IN');
+
+    }
+
+    // Generate passenger forms
+
+    function renderPassengers() {
+
+        passengerCount = Number(countSelect.value);
+
+        for (const key of Object.keys(selections)) {
+
+            if (Number(key) >= passengerCount) {
+                delete selections[key];
+            }
+
         }
-        grid.appendChild(div);
-    }));
+
+        formsContainer.innerHTML = '';
+
+        for (let i = 0; i < passengerCount; i++) {
+
+            const section = document.createElement('section');
+
+            section.className = 'passenger-card';
+
+            section.innerHTML = `
+
+                <div class="passenger-heading">
+
+                    <h3>Passenger ${i + 1}</h3>
+
+                    <span class="muted">
+                        Seat:
+                        <strong id="seatLabel${i}">
+                            ${selections[i] || 'Not selected'}
+                        </strong>
+                    </span>
+
+                </div>
+
+                <div class="field-grid">
+
+                    <div>
+                        <label>Full Name</label>
+
+                        <input
+                            name="passengerNames"
+                            maxlength="120"
+                            required
+                            placeholder="Passenger full name">
+                    </div>
+
+                    <div>
+                        <label>Age</label>
+
+                        <input
+                            name="ages"
+                            type="number"
+                            min="1"
+                            max="120"
+                            required
+                            placeholder="Age">
+                    </div>
+
+                    <div>
+                        <label>Meal Preference</label>
+
+                        <select
+                            name="mealIdValues"
+                            class="meal-select">
+
+                            <option value="">No meal</option>
+
+                        </select>
+                    </div>
+
+                    <div>
+                        <label>Extra Checked Baggage (kg)</label>
+
+                        <input
+                            name="extraBaggageKgs"
+                            type="number"
+                            min="0"
+                            max="50"
+                            value="0"
+                            required>
+                    </div>
+
+                    <div>
+                        <label>Allergy Information</label>
+
+                        <input
+                            name="allergyInfos"
+                            maxlength="200"
+                            placeholder="None / allergy details">
+                    </div>
+
+                    <div>
+                        <label>Special Instructions</label>
+
+                        <input
+                            name="specialInstructions"
+                            maxlength="250"
+                            placeholder="Optional">
+                    </div>
+
+                </div>
+
+                <div style="margin-top:16px">
+
+                    <label>
+                        <strong>
+                            Select One Seat for Passenger ${i + 1}
+                        </strong>
+                    </label>
+
+                    <input
+                        type="hidden"
+                        name="seatNumbers"
+                        id="seatInput${i}"
+                        value="${selections[i] || ''}"
+                        required>
+
+                    <div
+                        class="seat-grid"
+                        id="seatGrid${i}">
+                    </div>
+
+                    <div
+                        class="seat-status"
+                        id="seatHelp${i}">
+                        Choose an available seat.
+                    </div>
+
+                </div>
+
+            `;
+
+            formsContainer.appendChild(section);
+
+            // Add meal options
+
+            const mealSelect =
+                section.querySelector('.meal-select');
+
+            mealsData.forEach(meal => {
+
+                const option = document.createElement('option');
+
+                option.value = meal.id;
+
+                option.textContent = meal.label;
+
+                mealSelect.appendChild(option);
+
+            });
+
+            // Generate seats
+
+            const grid =
+                section.querySelector(`#seatGrid${i}`);
+
+            seatRows.forEach(row => {
+
+                seatCols.forEach(col => {
+
+                    const seat = `${row}${col}`;
+
+                    const button =
+                        document.createElement('button');
+
+                    button.type = 'button';
+
+                    button.className = 'seat';
+
+                    button.textContent = seat;
+
+                    if (occupied.includes(seat)) {
+
+                        button.classList.add('occupied');
+
+                        button.disabled = true;
+
+                        button.title = 'Already occupied';
+
+                    } else if (selectedSeatByAnother(seat, i)) {
+
+                        button.classList.add('taken-by-other');
+
+                        button.disabled = true;
+
+                        button.title =
+                            'Selected by another passenger';
+
+                    }
+
+                    if (selections[i] === seat) {
+
+                        button.classList.add('selected');
+
+                    }
+
+                    button.addEventListener('click', () => {
+
+                        selections[i] = seat;
+
+                        renderPassengers();
+
+                    });
+
+                    grid.appendChild(button);
+
+                });
+
+            });
+
+        }
+
+        updateTotal();
+
+    }
+
+    // Passenger count change
+
+    countSelect.addEventListener('change', renderPassengers);
+
+    // Validate seats before submitting
+
+    document
+        .getElementById('groupBookingForm')
+        .addEventListener('submit', event => {
+
+            for (let i = 0; i < passengerCount; i++) {
+
+                if (!selections[i]) {
+
+                    event.preventDefault();
+
+                    alert(
+                        `Please select a seat for Passenger ${i + 1}.`
+                    );
+
+                    document
+                        .getElementById(`seatGrid${i}`)
+                        .scrollIntoView({
+                            behavior: 'smooth',
+                            block: 'center'
+                        });
+
+                    return;
+
+                }
+
+                document.getElementById(`seatInput${i}`).value =
+                    selections[i];
+
+            }
+
+        });
+
+    // Initial rendering
+
+    renderPassengers();
+
 </script>
-</body></html>
+
+</body>
+</html>

@@ -13,7 +13,9 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 
 @Controller
@@ -48,13 +50,35 @@ public class AeroController {
     }
 
     @GetMapping("/flights/search")
-    public String searchFlights(@RequestParam(required = false) String origin,
-                                @RequestParam(required = false) String destination,
-                                Model model) {
-        List<Flight> flights = flightRepo.search(origin, destination);
+    public String searchFlights(
+            @RequestParam(required = false) String origin,
+            @RequestParam(required = false) String destination,
+            @RequestParam(required = false) String departureDate,
+            @RequestParam(required = false) String returnDate,
+            @RequestParam(defaultValue = "ONE_WAY") String tripType,
+            @RequestParam(defaultValue = "1") int travellers,
+            @RequestParam(defaultValue = "ECONOMY") String cabinClass,
+            Model model) {
+
+        LocalDate parsedDepartureDate = null;
+        if (departureDate != null && !departureDate.isBlank()) {
+            try {
+                parsedDepartureDate = LocalDate.parse(departureDate);
+            } catch (DateTimeParseException e) {
+                model.addAttribute("searchError", "Please select a valid departure date.");
+            }
+        }
+
+        List<Flight> flights = flightRepo.search(origin, destination, parsedDepartureDate);
         model.addAttribute("flights", flights);
         model.addAttribute("origin", origin);
         model.addAttribute("destination", destination);
+        model.addAttribute("departureDate", departureDate);
+        model.addAttribute("returnDate", returnDate);
+        model.addAttribute("tripType", tripType);
+        model.addAttribute("travellers", travellers);
+        model.addAttribute("cabinClass", cabinClass);
+        model.addAttribute("searchPerformed", true);
         return "flights";
     }
 
@@ -68,26 +92,43 @@ public class AeroController {
     }
 
     @PostMapping("/flights/{id}/book")
-    public String submitBooking(@PathVariable Long id,
-                                @RequestParam String passengerName,
-                                @RequestParam int age,
-                                @RequestParam String contactEmail,
-                                @RequestParam String seatNumber,
-                                @RequestParam(required = false) Long mealId,
-                                @RequestParam(required = false) String allergyInfo,
-                                @RequestParam(required = false) String specialInstructions,
-                                @RequestParam(defaultValue = "ECONOMY") String travelClass,
-                                @RequestParam(defaultValue = "0") int extraBaggageKg,
-                                Authentication auth,
-                                RedirectAttributes ra) {
+    public String submitBooking(
+            @PathVariable Long id,
+            @RequestParam String contactEmail,
+            @RequestParam(required = false) List<String> passengerNames,
+            @RequestParam(required = false) List<Integer> ages,
+            @RequestParam(required = false) List<String> seatNumbers,
+            @RequestParam(required = false) List<String> mealIdValues,
+            @RequestParam(required = false) List<Integer> extraBaggageKgs,
+            @RequestParam(required = false) List<String> allergyInfos,
+            @RequestParam(required = false) List<String> specialInstructions,
+            @RequestParam(defaultValue = "ECONOMY") String travelClass,
+            Authentication auth,
+            RedirectAttributes ra) {
+
         try {
-            String pnr = bookingService.createBooking(
-                    id, auth.getName(), contactEmail, passengerName, age,
-                    seatNumber, mealId, allergyInfo, specialInstructions, travelClass, extraBaggageKg);
-            ra.addFlashAttribute("success", "Booking confirmed! Your PNR is " + pnr);
+            String pnr = bookingService.createGroupBooking(
+                    id,
+                    auth == null ? null : auth.getName(),
+                    contactEmail,
+                    passengerNames,
+                    ages,
+                    seatNumbers,
+                    mealIdValues,
+                    extraBaggageKgs,
+                    allergyInfos,
+                    specialInstructions,
+                    travelClass
+            );
+
+            ra.addFlashAttribute("success",
+                    "Group booking confirmed for " + passengerNames.size()
+                            + " passenger(s). Your PNR is " + pnr);
             return "redirect:/my-trips";
+
         } catch (Exception e) {
-            ra.addFlashAttribute("error", e.getMessage());
+            ra.addFlashAttribute("error",
+                    e.getMessage() == null ? "Booking failed. Please try again." : e.getMessage());
             return "redirect:/flights/" + id + "/book";
         }
     }
@@ -103,7 +144,8 @@ public class AeroController {
     public String checkIn(@PathVariable String pnr, RedirectAttributes ra) {
         try {
             bookingService.checkIn(pnr, LocalDateTime.now());
-            ra.addFlashAttribute("success", "Check-in complete! Boarding pass and baggage tag updated.");
+            ra.addFlashAttribute("success",
+                    "Check-in complete! Boarding pass and baggage tag updated.");
         } catch (Exception e) {
             ra.addFlashAttribute("error", e.getMessage());
         }
@@ -112,8 +154,8 @@ public class AeroController {
 
     @PostMapping("/bookings/{pnr}/cancel")
     public String cancel(@PathVariable String pnr,
-                         @RequestParam(defaultValue = "Passenger request") String reason,
-                         RedirectAttributes ra) {
+                        @RequestParam(defaultValue = "Passenger request") String reason,
+                        RedirectAttributes ra) {
         try {
             bookingService.cancelBooking(pnr, reason);
             ra.addFlashAttribute("success", "Booking " + pnr + " cancelled and seat released.");
@@ -126,7 +168,8 @@ public class AeroController {
     @GetMapping("/boarding-pass/{pnr}")
     public String boardingPass(@PathVariable String pnr, Model model) {
         BookingSummary booking = bookingService.findByPnr(pnr).orElseThrow();
-        String qrContent = booking.qrToken() != null ? booking.qrToken() : "PENDING-" + booking.pnr();
+        String qrContent = booking.qrToken() != null
+                ? booking.qrToken() : "PENDING-" + booking.pnr();
         model.addAttribute("booking", booking);
         model.addAttribute("qrBase64", qrService.generateQrBase64(qrContent, 200));
         return "boarding-pass";
@@ -137,16 +180,20 @@ public class AeroController {
         var record = flightRepo.findTrackingByFlightNumber(flightNumber).orElse(null);
         model.addAttribute("tracking", record);
         model.addAttribute("flights", flightRepo.findAll());
-        model.addAttribute("mapsConfigured", googleMapsApiKey != null && !googleMapsApiKey.isBlank());
+        model.addAttribute("mapsConfigured",
+                googleMapsApiKey != null && !googleMapsApiKey.isBlank());
         model.addAttribute("googleMapsApiKey", googleMapsApiKey);
         return "track";
     }
 
     @GetMapping("/admin")
     public String adminDashboard(Model model) {
-        model.addAttribute("totalFlights", jdbc.queryForObject("SELECT COUNT(*) FROM flights", Integer.class));
-        model.addAttribute("totalBookings", jdbc.queryForObject("SELECT COUNT(*) FROM bookings", Integer.class));
-        model.addAttribute("occupiedSeats", jdbc.queryForObject("SELECT COUNT(*) FROM occupancy", Integer.class));
+        model.addAttribute("totalFlights",
+                jdbc.queryForObject("SELECT COUNT(*) FROM flights", Integer.class));
+        model.addAttribute("totalBookings",
+                jdbc.queryForObject("SELECT COUNT(*) FROM bookings", Integer.class));
+        model.addAttribute("occupiedSeats",
+                jdbc.queryForObject("SELECT COUNT(*) FROM occupancy", Integer.class));
         model.addAttribute("flights", flightRepo.findAll());
         model.addAttribute("baggageRecords", bookingService.findAllBaggageRecords());
         return "admin";
