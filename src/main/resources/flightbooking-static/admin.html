@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin dashboard – FlightBooking</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body data-page="admin">
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html">Flight<span>Booking</span></a>
+      <nav class="nav" aria-label="Main">
+        <a href="index.html" data-page="flights">Flights</a>
+        <a href="booking.html" data-page="booking">Manage booking</a>
+        <a href="admin.html" data-page="admin">Admin</a>
+        <a href="manifest.html" data-page="manifest">Manifest</a>
+        <a href="/">AERO home</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="inner">
+    <div class="page-title">
+      <h1>Admin dashboard</h1>
+      <div class="actions" style="margin:0">
+        <span class="muted small" id="generated-at" style="align-self:center"></span>
+        <button class="btn secondary small" type="button" id="refresh-btn">Refresh</button>
+      </div>
+    </div>
+
+    <p class="small muted">
+      Administrator area. Data comes from the secured <span class="mono">/api/admin/**</span> endpoints using your AERO
+      sign-in. <a href="/admin">AERO operations</a> · <a href="/admin/verify">Verify boarding pass</a>
+    </p>
+
+    <div id="alert" class="alert" hidden></div>
+    <div id="dashboard">
+      <div class="loading" role="status"><span class="spinner" aria-hidden="true"></span>Loading dashboard…</div>
+    </div>
+
+    <section class="card" aria-labelledby="bookings-heading">
+      <h2 id="bookings-heading">Bookings</h2>
+      <form id="bookings-form" class="toolbar" novalidate>
+        <div class="field">
+          <label for="status">Status</label>
+          <select id="status" name="status">
+            <option value="">All</option>
+            <option value="CONFIRMED">Confirmed</option>
+            <option value="CANCELLED">Cancelled</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="limit">Show</label>
+          <input id="limit" name="limit" type="number" min="1" max="500" step="1" value="50" required style="width:7rem" data-error="limit-error">
+          <span class="error-msg" id="limit-error"></span>
+        </div>
+        <button class="btn" type="submit" id="bookings-btn">Apply</button>
+      </form>
+      <div id="bookings-alert" class="alert" hidden></div>
+      <div id="bookings"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">FlightBooking · part of the unified AERO + FlightBooking system · data from <span class="mono">/api</span> on this server</footer>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>

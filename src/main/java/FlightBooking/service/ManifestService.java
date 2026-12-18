@@ -1,11 +1,11 @@
 package FlightBooking.service;
 
-import FlightBooking.model.Booking;
 import FlightBooking.model.Flight;
 import FlightBooking.model.SeatLayout;
 import FlightBooking.repository.BookingRepository;
 import org.springframework.stereotype.Service;
 
+import java.sql.Timestamp;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,26 +32,31 @@ public class ManifestService {
         int total = flight.getTotalSeats();
 
         // Seats outside the layout (should not happen) sort last, by text.
-        Comparator<Booking> bySeat = Comparator
-                .comparingInt((Booking b) -> {
-                    int idx = layout.seatIndex(b.getSeatNumber(), total);
+        Comparator<Map<String, Object>> bySeat = Comparator
+                .comparingInt((Map<String, Object> r) -> {
+                    int idx = layout.seatIndex((String) r.get("SEAT_NUMBER"), total);
                     return idx < 0 ? Integer.MAX_VALUE : idx;
                 })
-                .thenComparing(b -> b.getSeatNumber(), Comparator.nullsLast(Comparator.<String>naturalOrder()));
+                .thenComparing(r -> (String) r.get("SEAT_NUMBER"),
+                        Comparator.nullsLast(Comparator.<String>naturalOrder()));
 
-        List<Map<String, Object>> passengers = bookingRepository.findConfirmedByFlightId(flightId)
+        // One row per passenger (a multi-seat booking contributes several rows).
+        List<Map<String, Object>> passengers = bookingRepository.findConfirmedPassengerRowsByFlightId(flightId)
                 .stream()
                 .sorted(bySeat)
-                .map(b -> {
+                .map(r -> {
+                    String seat = (String) r.get("SEAT_NUMBER");
                     Map<String, Object> p = new LinkedHashMap<>();
-                    p.put("seatNumber", b.getSeatNumber());
-                    p.put("seatType", layout.seatIndex(b.getSeatNumber(), total) >= 0
-                            ? layout.typeOf(b.getSeatNumber()) : null);
-                    p.put("passengerName", b.getPassengerName());
-                    p.put("pnr", b.getPnr());
-                    p.put("bookingId", b.getBookingId());
-                    p.put("checkinStatus", b.getCheckinStatus());
-                    p.put("checkinTime", b.getCheckinTime());
+                    p.put("seatNumber", seat);
+                    p.put("seatType", layout.seatIndex(seat, total) >= 0 ? layout.typeOf(seat) : null);
+                    p.put("passengerName", r.get("PASSENGER_NAME"));
+                    p.put("pnr", r.get("PNR"));
+                    p.put("bookingId", ((Number) r.get("BOOKING_ID")).longValue());
+                    p.put("passengerId", ((Number) r.get("PASSENGER_ID")).longValue());
+                    p.put("passengersInBooking", ((Number) r.get("PASSENGERS_IN_BOOKING")).intValue());
+                    p.put("checkinStatus", r.get("CHECKIN_STATUS"));
+                    Object checkin = r.get("CHECKIN_TIME");
+                    p.put("checkinTime", checkin instanceof Timestamp ts ? ts.toLocalDateTime() : null);
                     return p;
                 })
                 .toList();

@@ -27,10 +27,16 @@ public class AdminRepository {
         m.put("totalBookings", count("SELECT COUNT(*) FROM bookings"));
         m.put("confirmedBookings", count("SELECT COUNT(*) FROM bookings WHERE booking_status = 'CONFIRMED'"));
         m.put("cancelledBookings", count("SELECT COUNT(*) FROM bookings WHERE booking_status = 'CANCELLED'"));
+        // Passenger-level figures: a multi-seat booking counts once per traveller.
+        m.put("confirmedPassengers", count(
+                "SELECT COUNT(*) FROM passengers p JOIN bookings b ON p.booking_id = b.booking_id " +
+                "WHERE b.booking_status = 'CONFIRMED'"));
         m.put("checkedInPassengers", count(
-                "SELECT COUNT(*) FROM bookings WHERE booking_status = 'CONFIRMED' AND checkin_status = 'CHECKED_IN'"));
+                "SELECT COUNT(*) FROM passengers p JOIN bookings b ON p.booking_id = b.booking_id " +
+                "WHERE b.booking_status = 'CONFIRMED' AND p.checkin_status = 'CHECKED_IN'"));
         m.put("pendingCheckins", count(
-                "SELECT COUNT(*) FROM bookings WHERE booking_status = 'CONFIRMED' AND checkin_status = 'NOT_CHECKED_IN'"));
+                "SELECT COUNT(*) FROM passengers p JOIN bookings b ON p.booking_id = b.booking_id " +
+                "WHERE b.booking_status = 'CONFIRMED' AND p.checkin_status = 'NOT_CHECKED_IN'"));
         m.put("totalSeats", count("SELECT COALESCE(SUM(total_seats), 0) FROM flights"));
         m.put("totalAvailableSeats", count("SELECT COALESCE(SUM(available_seats), 0) FROM flights"));
         m.put("totalOccupiedSeats", count("SELECT COUNT(*) FROM occupancy"));
@@ -43,10 +49,12 @@ public class AdminRepository {
                 SELECT f.flight_id, f.flight_number, f.source, f.destination,
                        f.departure_time, f.total_seats, f.available_seats,
                        (SELECT COUNT(*) FROM occupancy o WHERE o.flight_id = f.flight_id) AS occupied_seats,
-                       (SELECT COUNT(*) FROM bookings b WHERE b.flight_id = f.flight_id
+                       (SELECT COUNT(*) FROM passengers p JOIN bookings b ON p.booking_id = b.booking_id
+                            WHERE b.flight_id = f.flight_id
                             AND b.booking_status = 'CONFIRMED') AS confirmed_passengers,
-                       (SELECT COUNT(*) FROM bookings b WHERE b.flight_id = f.flight_id
-                            AND b.booking_status = 'CONFIRMED' AND b.checkin_status = 'CHECKED_IN') AS checked_in,
+                       (SELECT COUNT(*) FROM passengers p JOIN bookings b ON p.booking_id = b.booking_id
+                            WHERE b.flight_id = f.flight_id
+                            AND b.booking_status = 'CONFIRMED' AND p.checkin_status = 'CHECKED_IN') AS checked_in,
                        (SELECT COUNT(*) FROM bookings b WHERE b.flight_id = f.flight_id
                             AND b.booking_status = 'CANCELLED') AS cancelled_bookings
                 FROM flights f
@@ -81,8 +89,11 @@ public class AdminRepository {
     public List<Map<String, Object>> bookings(String status, int limit) {
         StringBuilder sql = new StringBuilder("""
                 SELECT b.booking_id, b.pnr, b.passenger_name, b.seat_number, b.booking_status,
-                       b.checkin_status, b.booking_time, b.cancelled_at, b.checkin_time,
-                       f.flight_id, f.flight_number, f.source, f.destination, f.departure_time
+                       b.checkin_status, b.booking_time, b.cancelled_at, b.checkin_time, b.total_fare,
+                       f.flight_id, f.flight_number, f.source, f.destination, f.departure_time,
+                       (SELECT COUNT(*) FROM passengers p WHERE p.booking_id = b.booking_id) AS passenger_count,
+                       (SELECT LISTAGG(p.seat_number, ', ') WITHIN GROUP (ORDER BY p.passenger_id)
+                          FROM passengers p WHERE p.booking_id = b.booking_id) AS seat_numbers
                 FROM bookings b JOIN flights f ON b.flight_id = f.flight_id
                 """);
         List<Object> params = new ArrayList<>();
@@ -102,6 +113,9 @@ public class AdminRepository {
             m.put("route", rs.getString("source") + " -> " + rs.getString("destination"));
             m.put("departureTime", rs.getTimestamp("departure_time").toLocalDateTime());
             m.put("seatNumber", rs.getString("seat_number"));
+            m.put("passengerCount", rs.getInt("passenger_count"));
+            m.put("seatNumbers", rs.getString("seat_numbers"));
+            m.put("totalFare", rs.getBigDecimal("total_fare"));
             m.put("bookingStatus", rs.getString("booking_status"));
             m.put("checkinStatus", rs.getString("checkin_status"));
             m.put("bookingTime", rs.getTimestamp("booking_time").toLocalDateTime());

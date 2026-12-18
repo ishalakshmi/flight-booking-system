@@ -1,6 +1,7 @@
 package FlightBooking.repository;
 
 import FlightBooking.model.Booking;
+import FlightBooking.model.Passenger;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -9,7 +10,9 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -19,6 +22,7 @@ public class BookingRepository {
 
     private final JdbcTemplate jdbc;
     private final SimpleJdbcInsert insert;
+    private final SimpleJdbcInsert passengerInsert;
 
     public BookingRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
@@ -26,6 +30,10 @@ public class BookingRepository {
                 .withSchemaName("PUBLIC")
                 .withTableName("bookings")
                 .usingGeneratedKeyColumns("booking_id");
+        this.passengerInsert = new SimpleJdbcInsert(jdbc)
+                .withSchemaName("PUBLIC")
+                .withTableName("passengers")
+                .usingGeneratedKeyColumns("passenger_id");
     }
 
     private final RowMapper<Booking> rowMapper = (rs, rowNum) -> {
@@ -42,7 +50,20 @@ public class BookingRepository {
         b.setPnr(rs.getString("pnr"));
         b.setCancelledAt(toLocalDateTime(rs.getTimestamp("cancelled_at")));
         b.setCheckinTime(toLocalDateTime(rs.getTimestamp("checkin_time")));
+        b.setTotalFare(rs.getBigDecimal("total_fare"));
         return b;
+    };
+
+    private final RowMapper<Passenger> passengerMapper = (rs, rowNum) -> {
+        Passenger p = new Passenger();
+        p.setPassengerId(rs.getLong("passenger_id"));
+        p.setBookingId(rs.getLong("booking_id"));
+        p.setFlightId(rs.getLong("flight_id"));
+        p.setPassengerName(rs.getString("passenger_name"));
+        p.setSeatNumber(rs.getString("seat_number"));
+        p.setCheckinStatus(rs.getString("checkin_status"));
+        p.setCheckinTime(toLocalDateTime(rs.getTimestamp("checkin_time")));
+        return p;
     };
 
     public List<Booking> findAll() {
@@ -76,6 +97,7 @@ public class BookingRepository {
         params.put("checkin_status", booking.getCheckinStatus() != null
                 ? booking.getCheckinStatus() : "NOT_CHECKED_IN");
         params.put("pnr", booking.getPnr());
+        params.put("total_fare", booking.getTotalFare());
         Number key = insert.executeAndReturnKey(params);
         return key.longValue();
     }
@@ -128,6 +150,66 @@ public class BookingRepository {
                 "WHERE booking_id = ? AND booking_status = 'CONFIRMED' " +
                 "AND checkin_status = 'NOT_CHECKED_IN'",
                 Timestamp.valueOf(checkinTime), bookingId);
+    }
+
+    // ── Multi-passenger bookings ─────────────────────────────────────────────
+
+    /** Inserts one passenger row of a booking and returns its passenger_id. */
+    public Long savePassenger(Long bookingId, Long flightId, Passenger p) {
+        Map<String, Object> params = new HashMap<>();
+        params.put("booking_id", bookingId);
+        params.put("flight_id", flightId);
+        params.put("passenger_name", p.getPassengerName());
+        params.put("seat_number", p.getSeatNumber());
+        params.put("checkin_status", "NOT_CHECKED_IN");
+        return passengerInsert.executeAndReturnKey(params).longValue();
+    }
+
+    public List<Passenger> findPassengersByBookingId(Long bookingId) {
+        return jdbc.query("SELECT * FROM passengers WHERE booking_id = ? ORDER BY passenger_id",
+                passengerMapper, bookingId);
+    }
+
+    /** All passengers grouped by booking_id (used when listing many bookings). */
+    public Map<Long, List<Passenger>> findAllPassengersGroupedByBooking() {
+        Map<Long, List<Passenger>> byBooking = new LinkedHashMap<>();
+        jdbc.query("SELECT * FROM passengers ORDER BY booking_id, passenger_id", passengerMapper)
+                .forEach(p -> byBooking.computeIfAbsent(p.getBookingId(), k -> new ArrayList<>()).add(p));
+        return byBooking;
+    }
+
+    /** Passengers of CONFIRMED bookings on a flight, with the booking PNR. */
+    public List<Map<String, Object>> findConfirmedPassengerRowsByFlightId(Long flightId) {
+        return jdbc.queryForList(
+                "SELECT p.passenger_id, p.passenger_name, p.seat_number, p.checkin_status, p.checkin_time, " +
+                "       b.booking_id, b.pnr, " +
+                "       (SELECT COUNT(*) FROM passengers p2 WHERE p2.booking_id = b.booking_id) AS passengers_in_booking " +
+                "FROM passengers p JOIN bookings b ON p.booking_id = b.booking_id " +
+                "WHERE b.flight_id = ? AND b.booking_status = 'CONFIRMED'",
+                flightId);
+    }
+
+    /** Checks one passenger in if not already. Returns rows updated (0 or 1). */
+    public int markPassengerCheckedIn(Long passengerId, LocalDateTime checkinTime) {
+        return jdbc.update(
+                "UPDATE passengers SET checkin_status = 'CHECKED_IN', checkin_time = ? " +
+                "WHERE passenger_id = ? AND checkin_status = 'NOT_CHECKED_IN'",
+                Timestamp.valueOf(checkinTime), passengerId);
+    }
+
+    /** Checks in every passenger of the booking who is not yet checked in. */
+    public int markAllPassengersCheckedIn(Long bookingId, LocalDateTime checkinTime) {
+        return jdbc.update(
+                "UPDATE passengers SET checkin_status = 'CHECKED_IN', checkin_time = ? " +
+                "WHERE booking_id = ? AND checkin_status = 'NOT_CHECKED_IN'",
+                Timestamp.valueOf(checkinTime), bookingId);
+    }
+
+    public int countPassengersNotCheckedIn(Long bookingId) {
+        Integer n = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM passengers WHERE booking_id = ? AND checkin_status = 'NOT_CHECKED_IN'",
+                Integer.class, bookingId);
+        return n == null ? 0 : n;
     }
 
     private static LocalDateTime toLocalDateTime(Timestamp ts) {

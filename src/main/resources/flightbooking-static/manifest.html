@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Passenger manifest – FlightBooking</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body data-page="manifest">
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html">Flight<span>Booking</span></a>
+      <nav class="nav" aria-label="Main">
+        <a href="index.html" data-page="flights">Flights</a>
+        <a href="booking.html" data-page="booking">Manage booking</a>
+        <a href="admin.html" data-page="admin">Admin</a>
+        <a href="manifest.html" data-page="manifest">Manifest</a>
+        <a href="/">AERO home</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="inner">
+    <div class="page-title"><h1>Passenger manifest</h1></div>
+
+    <section class="card no-print" aria-labelledby="pick-heading">
+      <h2 id="pick-heading" class="visually-hidden">Choose a flight</h2>
+      <form id="manifest-form" class="toolbar" novalidate>
+        <div class="field">
+          <label for="flight">Flight</label>
+          <select id="flight" name="flight" required data-error="flight-error">
+            <option value="">Loading flights…</option>
+          </select>
+          <span class="error-msg" id="flight-error"></span>
+        </div>
+        <button class="btn" type="submit" id="show-btn">Show manifest</button>
+        <div class="field">
+          <label for="filter">Filter passengers</label>
+          <input id="filter" type="search" placeholder="Name, seat or PNR" autocomplete="off">
+        </div>
+        <button class="btn secondary" type="button" id="print-btn" disabled>Print</button>
+      </form>
+    </section>
+
+    <div id="alert" class="alert" hidden></div>
+    <div id="manifest" aria-live="polite"></div>
+  </main>
+
+  <footer class="site-footer">FlightBooking · part of the unified AERO + FlightBooking system · data from <span class="mono">/api</span> on this server</footer>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/manifest.js"></script>
+</body>
+</html>

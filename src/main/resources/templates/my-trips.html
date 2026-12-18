@@ -30,6 +30,7 @@
                     <button class="btn btn-primary" type="submit">Check In</button>
                 </form>
                 <a th:if="${b.status == 'CHECKED_IN'}" class="btn btn-gold" th:href="@{'/boarding-pass/' + ${b.pnr}}">Boarding Pass</a>
+                <a th:if="${b.status == 'CHECKED_IN'}" class="btn btn-outline" th:href="@{'/boarding-pass/' + ${b.pnr} + '/pdf'}">PDF</a>
                 <a class="btn btn-outline" th:href="@{'/track/' + ${b.flightNumber}}">Track</a>
                 <form th:if="${b.status == 'CONFIRMED'}" th:action="@{'/bookings/' + ${b.pnr} + '/cancel'}" method="post">
                     <button class="btn btn-danger" type="submit">Cancel</button>

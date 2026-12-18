@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flight details – FlightBooking</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body data-page="flights">
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html">Flight<span>Booking</span></a>
+      <nav class="nav" aria-label="Main">
+        <a href="index.html" data-page="flights">Flights</a>
+        <a href="booking.html" data-page="booking">Manage booking</a>
+        <a href="admin.html" data-page="admin">Admin</a>
+        <a href="manifest.html" data-page="manifest">Manifest</a>
+        <a href="/">AERO home</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="inner">
+    <p class="small no-print"><a href="index.html">&larr; All flights</a></p>
+    <div id="page-alert" class="alert" hidden></div>
+    <div id="page-loading">
+      <div class="loading" role="status"><span class="spinner" aria-hidden="true"></span>Loading flight…</div>
+    </div>
+
+    <div id="content" hidden>
+      <div class="page-title">
+        <h1 id="flight-title">Flight</h1>
+        <span id="flight-status"></span>
+      </div>
+
+      <section class="card" aria-labelledby="details-heading">
+        <h2 id="details-heading">Flight details</h2>
+        <dl class="details" id="flight-details"></dl>
+      </section>
+
+      <div class="grid-2">
+        <section class="card" aria-labelledby="seatmap-heading">
+          <div class="page-title" style="margin-bottom:.5rem">
+            <h2 id="seatmap-heading" style="margin:0">Choose your seats</h2>
+            <button class="btn secondary small" type="button" id="refresh-seats">Refresh seat map</button>
+          </div>
+          <div class="type-counts small" id="type-counts"></div>
+          <div class="legend" aria-hidden="true">
+            <span><span class="swatch free"></span>Available</span>
+            <span><span class="swatch booked"></span>Booked</span>
+            <span><span class="swatch selected"></span>Your selection</span>
+            <span>W = window · M = middle · A = aisle (hover a seat for details)</span>
+          </div>
+          <p class="small muted" style="margin:.25rem 0 .5rem">Select one seat per traveller – up to 9 seats in one booking.</p>
+          <div id="seat-alert" class="alert" hidden></div>
+          <p class="mobile-only" id="continue-wrap" hidden><a class="btn block" href="#booking-card" id="continue-link">Continue to passenger details</a></p>
+          <div class="seatmap-scroll">
+            <div id="seatmap" class="seatmap" role="group" aria-label="Seat map"></div>
+          </div>
+        </section>
+
+        <aside class="sticky">
+          <section class="card" id="booking-card" aria-labelledby="booking-heading">
+            <h2 id="booking-heading">Passenger details</h2>
+            <div id="booking-alert" class="alert" hidden></div>
+            <form id="booking-form" novalidate>
+              <div class="field">
+                <span class="hint">Selected seats</span>
+                <strong id="selected-seat" aria-live="polite">None – pick seats on the map</strong>
+              </div>
+              <fieldset id="passenger-fields" class="passenger-fields">
+                <legend class="hint">Traveller names (one per seat)</legend>
+                <p class="small muted" id="no-passengers">Pick a seat to add a traveller.</p>
+              </fieldset>
+              <h3 class="hint" style="margin:.75rem 0 .25rem">Contact for this booking</h3>
+              <div class="field">
+                <label for="email">Email</label>
+                <input id="email" name="email" type="email" autocomplete="email" required maxlength="255" data-error="email-error">
+                <span class="error-msg" id="email-error"></span>
+              </div>
+              <div class="field">
+                <label for="phone">Phone</label>
+                <input id="phone" name="phone" type="tel" autocomplete="tel" required maxlength="20" placeholder="9876543210" data-error="phone-error">
+                <span class="hint">7–15 digits, optionally starting with +</span>
+                <span class="error-msg" id="phone-error"></span>
+              </div>
+              <div class="field">
+                <span class="hint">Total fare</span>
+                <strong id="fare" aria-live="polite">—</strong>
+              </div>
+              <button class="btn block" type="submit" id="book-btn">Confirm booking</button>
+            </form>
+          </section>
+
+          <section class="card" id="confirmation" hidden aria-labelledby="confirm-heading" tabindex="-1">
+            <h2 id="confirm-heading">Booking confirmed</h2>
+            <div class="pnr-box">
+              <div class="small">Your PNR (booking reference)</div>
+              <div class="pnr" id="confirm-pnr"></div>
+            </div>
+            <dl class="details" id="confirm-details"></dl>
+            <div class="actions">
+              <a class="btn" id="manage-link" href="booking.html">Manage booking</a>
+              <button class="btn secondary" type="button" id="book-another">Make another booking</button>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">FlightBooking · part of the unified AERO + FlightBooking system · data from <span class="mono">/api</span> on this server</footer>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/flight.js"></script>
+</body>
+</html>

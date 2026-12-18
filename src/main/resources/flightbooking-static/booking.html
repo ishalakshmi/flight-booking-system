@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manage booking – FlightBooking</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body data-page="booking">
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html">Flight<span>Booking</span></a>
+      <nav class="nav" aria-label="Main">
+        <a href="index.html" data-page="flights">Flights</a>
+        <a href="booking.html" data-page="booking">Manage booking</a>
+        <a href="admin.html" data-page="admin">Admin</a>
+        <a href="manifest.html" data-page="manifest">Manifest</a>
+        <a href="/">AERO home</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="inner">
+    <div class="page-title"><h1>Manage booking</h1></div>
+
+    <section class="card" aria-labelledby="lookup-heading">
+      <h2 id="lookup-heading">Find your booking</h2>
+      <form id="pnr-form" novalidate>
+        <div class="form-row">
+          <div class="field">
+            <label for="pnr">PNR (booking reference)</label>
+            <input id="pnr" name="pnr" class="mono" required maxlength="10" autocomplete="off" autocapitalize="characters"
+                   spellcheck="false" placeholder="e.g. KM4R7T" data-error="pnr-error">
+            <span class="error-msg" id="pnr-error"></span>
+          </div>
+          <div class="field">
+            <label for="lastName">Last name of a traveller</label>
+            <input id="lastName" name="lastName" maxlength="150" autocomplete="family-name"
+                   placeholder="e.g. Kumar" data-error="lastname-error">
+            <span class="hint">Required to protect your booking. Not needed right after booking in this tab.</span>
+            <span class="error-msg" id="lastname-error"></span>
+          </div>
+          <div class="field">
+            <button class="btn" type="submit" id="find-btn">Find booking</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <div id="alert" class="alert" hidden></div>
+    <div id="result" aria-live="polite"></div>
+  </main>
+
+  <footer class="site-footer">FlightBooking · part of the unified AERO + FlightBooking system · data from <span class="mono">/api</span> on this server</footer>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/booking.js"></script>
+</body>
+</html>

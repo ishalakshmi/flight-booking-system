@@ -3,6 +3,9 @@
 -- ============================================================
 
 -- Drop in reverse dependency order so restarts don't fail
+-- (development only: the in-memory database is rebuilt on every start; the
+-- prod profile never runs this script – see migrations/ for persistent DBs)
+DROP TABLE IF EXISTS passengers;
 DROP TABLE IF EXISTS occupancy;
 DROP TABLE IF EXISTS bookings;
 DROP TABLE IF EXISTS flights;
@@ -41,6 +44,10 @@ CREATE TABLE bookings (
     pnr             VARCHAR(10),                 -- booking reference; set NOT NULL in data.sql after seeding
     cancelled_at    TIMESTAMP,                   -- set when booking_status becomes CANCELLED
     checkin_time    TIMESTAMP,                   -- set when checkin_status becomes CHECKED_IN
+    -- Multi-passenger bookings: price x passengers at booking time.
+    -- passenger_name / seat_number above hold the LEAD passenger (first seat)
+    -- so single-seat clients keep working; every passenger is in `passengers`.
+    total_fare      DECIMAL(10, 2),
     CONSTRAINT fk_booking_flight FOREIGN KEY (flight_id) REFERENCES flights (flight_id),
     CONSTRAINT uq_booking_pnr UNIQUE (pnr),
     CONSTRAINT chk_booking_status CHECK (booking_status IN ('CONFIRMED', 'CANCELLED')),
@@ -61,3 +68,23 @@ CREATE TABLE occupancy (
     -- A seat on a given flight can only appear once
     CONSTRAINT uq_flight_seat UNIQUE (flight_id, seat_number)
 );
+
+-- ── passengers ───────────────────────────────────────────────
+-- One row per traveller. A booking (one PNR) has 1..9 passengers, each with
+-- their own seat and check-in status. occupancy still holds one row per seat.
+CREATE TABLE passengers (
+    passenger_id    BIGINT          GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    booking_id      BIGINT          NOT NULL,
+    flight_id       BIGINT          NOT NULL,
+    passenger_name  VARCHAR(150)    NOT NULL,
+    seat_number     VARCHAR(10)     NOT NULL,
+    checkin_status  VARCHAR(20)     NOT NULL DEFAULT 'NOT_CHECKED_IN',
+    checkin_time    TIMESTAMP,
+    CONSTRAINT fk_passenger_booking FOREIGN KEY (booking_id) REFERENCES bookings (booking_id),
+    CONSTRAINT fk_passenger_flight  FOREIGN KEY (flight_id)  REFERENCES flights  (flight_id),
+    CONSTRAINT uq_passenger_booking_seat UNIQUE (booking_id, seat_number),
+    CONSTRAINT chk_passenger_checkin CHECK (checkin_status IN ('NOT_CHECKED_IN', 'CHECKED_IN'))
+);
+
+CREATE INDEX idx_passengers_booking ON passengers (booking_id);
+CREATE INDEX idx_passengers_flight ON passengers (flight_id);

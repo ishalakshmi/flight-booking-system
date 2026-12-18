@@ -2,9 +2,15 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <head><meta charset="UTF-8"><title>Admin Dashboard – AERO</title><link rel="stylesheet" th:href="@{/css/aero.css}"></head>
 <body>
-<nav class="aero-nav"><a class="brand" th:href="@{/}">AERO<span>✈</span></a><div class="links"><a th:href="@{/}">Home</a><a th:href="@{/flights/search}">Flights</a></div></nav>
+<nav class="aero-nav"><a class="brand" th:href="@{/}">AERO<span>✈</span></a><div class="links"><a th:href="@{/}">Home</a><a th:href="@{/flights/search}">Flights</a><a th:href="@{/admin/verify}">Verify Boarding</a><a th:href="@{/flightbooking/admin.html}">FlightBooking Admin</a></div></nav>
 <div class="container">
     <h2 style="margin-bottom:1rem;">Admin Operations Dashboard</h2>
+    <div class="card" style="margin-bottom:1.5rem;display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;">
+        <strong style="margin-right:.5rem;">Operations:</strong>
+        <a class="btn btn-primary" th:href="@{/admin/verify}">Verify boarding pass (QR)</a>
+        <a class="btn btn-outline" th:href="@{/flightbooking/admin.html}">FlightBooking dashboard</a>
+        <a class="btn btn-outline" th:href="@{/flightbooking/manifest.html}">Passenger manifest</a>
+    </div>
     <div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
     <div class="grid" style="margin-bottom:1.5rem;">
         <div class="card"><small style="color:#64748b;">Total Flights</small><h1 th:text="${totalFlights}">4</h1></div>

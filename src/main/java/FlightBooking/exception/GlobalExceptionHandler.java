@@ -16,7 +16,12 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-@RestControllerAdvice
+/**
+ * JSON error responses for the FlightBooking REST controllers only. Scoped to
+ * the FlightBooking package so AERO's Thymeleaf controllers, which share this
+ * application context, keep their own HTML error handling.
+ */
+@RestControllerAdvice(basePackages = "FlightBooking")
 public class GlobalExceptionHandler {
 
     // 400 – bad input / validation failures
@@ -77,19 +82,31 @@ public class GlobalExceptionHandler {
                 "The flight is being updated by another request. Please retry.");
     }
 
-    // 409 – database unique-constraint violations (duplicate seat in occupancy)
+    // 409 – database unique-constraint violations (duplicate seat in occupancy).
+    // The constraint detail is logged; the client gets no SQL or schema text.
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> handleDataIntegrity(DataIntegrityViolationException ex) {
+        log.warn("Data integrity violation: {}", rootCause(ex));
         return error(HttpStatus.CONFLICT,
-                "Database constraint violation: " + rootCause(ex));
+                "The request conflicts with existing data (for example a seat that was just taken). Please retry.");
     }
 
-    // 500 – anything else
+    // 429 – rate limit exceeded
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<Map<String, Object>> handleTooMany(TooManyRequestsException ex) {
+        return error(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
+    }
+
+    // 500 – anything else. Details are logged, never sent to the client.
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGeneral(Exception ex) {
+        String ref = java.util.UUID.randomUUID().toString().substring(0, 8);
+        log.error("Unexpected error (reference {})", ref, ex);
         return error(HttpStatus.INTERNAL_SERVER_ERROR,
-                "An unexpected error occurred: " + ex.getMessage());
+                "An unexpected error occurred. Reference: " + ref + ".");
     }
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     // ── helpers ───────────────────────────────────────────────────────────────
 

@@ -1,6 +1,11 @@
 package FlightBooking.model;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 public class Booking {
 
@@ -17,6 +22,11 @@ public class Booking {
     private String pnr;
     private LocalDateTime cancelledAt;
     private LocalDateTime checkinTime;
+    // Multi-passenger bookings. passengerName / seatNumber above are the lead
+    // passenger (first seat), kept for single-seat clients.
+    private BigDecimal totalFare;
+    private List<Passenger> passengers;
+    private String manageToken;
 
     public Booking() {}
 
@@ -69,4 +79,23 @@ public class Booking {
 
     public LocalDateTime getCheckinTime() { return checkinTime; }
     public void setCheckinTime(LocalDateTime checkinTime) { this.checkinTime = checkinTime; }
+
+    public BigDecimal getTotalFare() { return totalFare; }
+    public void setTotalFare(BigDecimal totalFare) { this.totalFare = totalFare; }
+
+    /** Response only: manage token issued right after creating the booking. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public String getManageToken() { return manageToken; }
+    public void setManageToken(String manageToken) { this.manageToken = manageToken; }
+
+    /**
+     * Request: optional list of travellers (each with passengerName and
+     * seatNumber) for a multi-seat booking. Response: every passenger.
+     */
+    public List<Passenger> getPassengers() { return passengers; }
+    public void setPassengers(List<Passenger> passengers) { this.passengers = passengers; }
+
+    /** Number of passengers (seats) in the booking; 0 when not loaded. */
+    public int getPassengerCount() { return passengers == null ? 0 : passengers.size(); }
 }

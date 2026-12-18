@@ -17,7 +17,10 @@
             <p style="margin:0.4rem 0;"><strong>Bag Tag:</strong> <span th:text="${booking.bagTags}">BG-AERO</span></p>
             <p style="margin:0.4rem 0;"><strong>Baggage:</strong> <span th:text="${booking.baggageSummary}">7 kg cabin / 25 kg checked</span></p>
             <p style="margin:0.4rem 0;"><strong>Status:</strong> <span class="badge badge-ok" th:text="${booking.status}">CHECKED_IN</span></p>
-            <button class="btn btn-primary" onclick="window.print()" style="margin-top:1rem;">Print / Save PDF</button>
+            <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:1rem;">
+                <a th:if="${booking.status == 'CHECKED_IN'}" class="btn btn-gold" th:href="@{'/boarding-pass/' + ${booking.pnr} + '/pdf'}">Download PDF boarding pass</a>
+                <button class="btn btn-primary" onclick="window.print()">Print</button>
+            </div>
         </div>
         <div style="text-align:center;">
             <img th:if="${qrBase64 != ''}" th:src="'data:image/png;base64,' + ${qrBase64}" alt="Boarding QR Code" style="width:180px;height:180px;border:1px solid #e2e8f0;padding:6px;border-radius:8px;">

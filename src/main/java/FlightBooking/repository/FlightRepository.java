@@ -98,6 +98,22 @@ public class FlightRepository {
                 flightId);
     }
 
+    /** Takes {@code seats} seats only if that many are left. Returns rows updated (0 or 1). */
+    public int decrementAvailableSeats(Long flightId, int seats) {
+        return jdbc.update(
+                "UPDATE flights SET available_seats = available_seats - ? " +
+                "WHERE flight_id = ? AND available_seats >= ?",
+                seats, flightId, seats);
+    }
+
+    /** Gives {@code seats} seats back, never exceeding total_seats. Returns rows updated (0 or 1). */
+    public int incrementAvailableSeats(Long flightId, int seats) {
+        return jdbc.update(
+                "UPDATE flights SET available_seats = available_seats + ? " +
+                "WHERE flight_id = ? AND available_seats + ? <= total_seats",
+                seats, flightId, seats);
+    }
+
     /** Gives one seat back, never exceeding total_seats. Returns rows updated (0 or 1). */
     public int incrementAvailableSeatIfBelowTotal(Long flightId) {
         return jdbc.update(

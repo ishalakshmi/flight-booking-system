@@ -25,6 +25,8 @@ public class Occupancy {
     public String getSeatNumber() { return seatNumber; }
     public void setSeatNumber(String seatNumber) { this.seatNumber = seatNumber; }
 
+    /** Not exposed by the public occupancy API (sequential IDs would help enumerate bookings). */
+    @com.fasterxml.jackson.annotation.JsonIgnore
     public Long getBookingId() { return bookingId; }
     public void setBookingId(Long bookingId) { this.bookingId = bookingId; }
 }

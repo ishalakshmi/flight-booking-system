@@ -7,7 +7,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
+import com.aero.AeroApplication;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -43,8 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * times insert their own flights relative to "now", so they never depend on
  * the date the suite is run.
  */
-@SpringBootTest
-@ActiveProfiles(FlightBookingApplication.PROFILE)
+@SpringBootTest(classes = AeroApplication.class)
 class Phase4RegressionTests {
 
     private static final AtomicInteger FLIGHT_SEQ = new AtomicInteger(1);
@@ -675,10 +674,14 @@ class Phase4RegressionTests {
                         count("SELECT COUNT(*) FROM bookings WHERE booking_status='CONFIRMED'")))
                 .andExpect(jsonPath("$.cancelledBookings").value(
                         count("SELECT COUNT(*) FROM bookings WHERE booking_status='CANCELLED'")))
+                // passenger-level since multi-seat bookings (identical to the booking-level
+                // count for single-seat bookings)
                 .andExpect(jsonPath("$.checkedInPassengers").value(
-                        count("SELECT COUNT(*) FROM bookings WHERE booking_status='CONFIRMED' AND checkin_status='CHECKED_IN'")))
+                        count("SELECT COUNT(*) FROM passengers p JOIN bookings b ON p.booking_id = b.booking_id " +
+                              "WHERE b.booking_status='CONFIRMED' AND p.checkin_status='CHECKED_IN'")))
                 .andExpect(jsonPath("$.pendingCheckins").value(
-                        count("SELECT COUNT(*) FROM bookings WHERE booking_status='CONFIRMED' AND checkin_status='NOT_CHECKED_IN'")))
+                        count("SELECT COUNT(*) FROM passengers p JOIN bookings b ON p.booking_id = b.booking_id " +
+                              "WHERE b.booking_status='CONFIRMED' AND p.checkin_status='NOT_CHECKED_IN'")))
                 .andExpect(jsonPath("$.totalAvailableSeats").value(count("SELECT SUM(available_seats) FROM flights")))
                 .andExpect(jsonPath("$.totalOccupiedSeats").value(count("SELECT COUNT(*) FROM occupancy")))
                 .andExpect(jsonPath("$.flightWisePassengerCounts.length()").value(count("SELECT COUNT(*) FROM flights")))

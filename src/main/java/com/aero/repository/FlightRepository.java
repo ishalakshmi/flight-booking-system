@@ -10,7 +10,8 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
 
-@Repository
+// Explicit bean name: FlightBooking.repository.FlightRepository lives in the same context.
+@Repository("aeroFlightRepository")
 public class FlightRepository {
 
     private final JdbcTemplate jdbc;
@@ -25,10 +26,10 @@ public class FlightRepository {
                f.origin_code, ao.city AS origin_city,
                f.destination_code, ad.city AS destination_city,
                f.depart_at, f.arrive_at, f.gate, f.fare, f.capacity,
-               (SELECT COUNT(*) FROM occupancy o WHERE o.flight_id = f.id) AS occupied_seats,
+               (SELECT COUNT(*) FROM aero_occupancy o WHERE o.flight_id = f.id) AS occupied_seats,
                f.status, f.cabin_baggage_kg, f.checked_baggage_kg,
                f.extra_baggage_rate_per_kg, f.baggage_allowance
-        FROM flights f
+        FROM aero_flights f
         JOIN aircraft a ON f.aircraft_id = a.id
         JOIN airports ao ON f.origin_code = ao.code
         JOIN airports ad ON f.destination_code = ad.code
@@ -54,7 +55,7 @@ public class FlightRepository {
     }
 
     public List<String> findOccupiedSeats(Long flightId) {
-        return jdbc.queryForList("SELECT seat_number FROM occupancy WHERE flight_id = ?", String.class, flightId);
+        return jdbc.queryForList("SELECT seat_number FROM aero_occupancy WHERE flight_id = ?", String.class, flightId);
     }
 
     public List<Meal> findAllMeals() {
@@ -81,7 +82,7 @@ public class FlightRepository {
                    f.destination_code, ad.latitude AS dlat, ad.longitude AS dlng,
                    t.latitude, t.longitude, t.altitude_ft, t.ground_speed_kts, t.heading_deg,
                    t.vertical_speed_fpm, t.data_source, f.status, t.recorded_at
-            FROM flights f
+            FROM aero_flights f
             JOIN aircraft a ON f.aircraft_id = a.id
             JOIN airports ao ON f.origin_code = ao.code
             JOIN airports ad ON f.destination_code = ad.code

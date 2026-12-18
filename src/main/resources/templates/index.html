@@ -13,6 +13,7 @@
         <a th:href="@{/flights/search}">Flights</a>
         <a th:href="@{/track/AERO101}">Live Tracking</a>
         <a th:href="@{/my-trips}">My Trips</a>
+        <a th:href="@{/flightbooking/index.html}">FlightBooking</a>
         <a sec:authorize="hasRole('ADMIN')" th:href="@{/admin}">Admin</a>
         <a sec:authorize="!isAuthenticated()" th:href="@{/login}">Sign In</a>
         <form sec:authorize="isAuthenticated()" th:action="@{/logout}" method="post" style="display:inline;margin-left:1rem;">

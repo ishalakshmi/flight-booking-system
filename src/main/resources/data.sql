@@ -1,6 +1,9 @@
+-- DEVELOPMENT demo accounts only (admin/admin123, ganesh/user123). Passwords are
+-- stored as BCrypt hashes, never in plain text. The prod profile does not load
+-- this file; production admins come from AERO_ADMIN_USERNAME / AERO_ADMIN_PASSWORD.
 INSERT INTO users (username, password, full_name, email, role) VALUES
-('admin', '{noop}admin123', 'AERO Operations Admin', 'admin@aero.internal', 'ADMIN'),
-('ganesh', '{noop}user123', 'Ganesh Kumar', 'ganesh@example.com', 'USER');
+('admin', '{bcrypt}$2a$10$5Z25BebYdIB8weV5v1Gao.PnFqrErAx/.4IaOG0oOunHhnDTzicV6', 'AERO Operations Admin', 'admin@aero.internal', 'ADMIN'),
+('ganesh', '{bcrypt}$2a$10$p5P7VV6ldrFHWC1dytU0R.dqW3gEQcTUybXVESB0UWWngR0wzJ3wO', 'Ganesh Kumar', 'ganesh@example.com', 'USER');
 
 INSERT INTO airports (code, name, city, country, terminal, timezone, latitude, longitude) VALUES
 ('MAA', 'Chennai International Airport', 'Chennai', 'India', 'T1 / T2', 'Asia/Kolkata', 12.9941, 80.1709),
@@ -15,7 +18,7 @@ INSERT INTO aircraft (registration, manufacturer, model, capacity, engine_type, 
 ('VT-AER2', 'Boeing', '737 MAX 8', 189, 'CFM LEAP-1B', 25816, 'Static specification — ~2.5 L/100 pax-km (est.)'),
 ('VT-AER3', 'Airbus', 'A350-900', 300, 'Rolls-Royce Trent XWB', 141000, 'Static specification — ~2.9 L/100 pax-km (est.)');
 
-INSERT INTO flights (flight_number, airline, aircraft_id, origin_code, destination_code, depart_at, arrive_at, gate, fare, capacity, status, cabin_baggage_kg, checked_baggage_kg, extra_baggage_rate_per_kg, baggage_allowance) VALUES
+INSERT INTO aero_flights (flight_number, airline, aircraft_id, origin_code, destination_code, depart_at, arrive_at, gate, fare, capacity, status, cabin_baggage_kg, checked_baggage_kg, extra_baggage_rate_per_kg, baggage_allowance) VALUES
 ('AERO101', 'AERO Airways', 1, 'MAA', 'DEL', DATEADD('HOUR', 3, CURRENT_TIMESTAMP), DATEADD('HOUR', 6, CURRENT_TIMESTAMP), 'A04', 5400.00, 30, 'ON_TIME', 7, 25, 450.00, '7 kg Cabin + 25 kg Check-in'),
 ('AERO202', 'AERO Airways', 2, 'MAA', 'BLR', DATEADD('MINUTE', 30, CURRENT_TIMESTAMP), DATEADD('HOUR', 2, CURRENT_TIMESTAMP), 'B02', 2800.00, 30, 'BOARDING', 7, 15, 400.00, '7 kg Cabin + 15 kg Check-in'),
 ('AERO303', 'AERO Airways', 3, 'DEL', 'DXB', DATEADD('HOUR', 24, CURRENT_TIMESTAMP), DATEADD('HOUR', 28, CURRENT_TIMESTAMP), 'C11', 14500.00, 30, 'SCHEDULED', 7, 30, 600.00, '7 kg Cabin + 30 kg Check-in'),

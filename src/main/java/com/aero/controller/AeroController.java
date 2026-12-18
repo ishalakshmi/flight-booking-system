@@ -67,28 +67,72 @@ public class AeroController {
         return "book";
     }
 
+    /**
+     * One or several passengers under one PNR. Every per-passenger field is
+     * sent once per passenger, in the same order (passengerName[i] sits in
+     * seatNumber[i], ...). The original single-passenger form still binds as
+     * lists of one element.
+     */
     @PostMapping("/flights/{id}/book")
     public String submitBooking(@PathVariable Long id,
-                                @RequestParam String passengerName,
-                                @RequestParam int age,
                                 @RequestParam String contactEmail,
-                                @RequestParam String seatNumber,
-                                @RequestParam(required = false) Long mealId,
-                                @RequestParam(required = false) String allergyInfo,
-                                @RequestParam(required = false) String specialInstructions,
                                 @RequestParam(defaultValue = "ECONOMY") String travelClass,
-                                @RequestParam(defaultValue = "0") int extraBaggageKg,
+                                jakarta.servlet.http.HttpServletRequest request,
                                 Authentication auth,
                                 RedirectAttributes ra) {
+        // Raw parameter arrays: binding to List<String> would split a single
+        // value such as "Kumar, Ganesh" at the comma.
+        List<String> passengerName = values(request, "passengerName");
+        List<String> age = values(request, "age");
+        List<String> seatNumber = values(request, "seatNumber");
+        List<String> mealId = values(request, "mealId");
+        List<String> allergyInfo = values(request, "allergyInfo");
+        List<String> specialInstructions = values(request, "specialInstructions");
+        List<String> extraBaggageKg = values(request, "extraBaggageKg");
         try {
-            String pnr = bookingService.createBooking(
-                    id, auth.getName(), contactEmail, passengerName, age,
-                    seatNumber, mealId, allergyInfo, specialInstructions, travelClass, extraBaggageKg);
-            ra.addFlashAttribute("success", "Booking confirmed! Your PNR is " + pnr);
+            int n = passengerName.size();
+            if (n == 0) {
+                throw new IllegalArgumentException("Add at least one passenger and select a seat.");
+            }
+            if (seatNumber.size() != n || age.size() != n) {
+                throw new IllegalArgumentException("Each passenger needs exactly one seat: " + n
+                        + " passenger(s) but " + seatNumber.size() + " seat(s) were selected.");
+            }
+            List<BookingService.PassengerRequest> passengers = new java.util.ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                String meal = at(mealId, i);
+                passengers.add(new BookingService.PassengerRequest(
+                        passengerName.get(i), parseInt(age.get(i), "Age"), seatNumber.get(i),
+                        meal == null || meal.isBlank() ? null : Long.valueOf(meal),
+                        at(allergyInfo, i), at(specialInstructions, i),
+                        parseInt(at(extraBaggageKg, i), "Extra baggage")));
+            }
+            String pnr = bookingService.createGroupBooking(id, auth.getName(), contactEmail, passengers, travelClass);
+            ra.addFlashAttribute("success", n == 1
+                    ? "Booking confirmed! Your PNR is " + pnr
+                    : "Booking confirmed for " + n + " passengers! Your PNR is " + pnr);
             return "redirect:/my-trips";
         } catch (Exception e) {
             ra.addFlashAttribute("error", e.getMessage());
             return "redirect:/flights/" + id + "/book";
+        }
+    }
+
+    private static List<String> values(jakarta.servlet.http.HttpServletRequest request, String name) {
+        String[] v = request.getParameterValues(name);
+        return v == null ? List.of() : List.of(v);
+    }
+
+    private static String at(List<String> values, int i) {
+        return values == null || i >= values.size() ? null : values.get(i);
+    }
+
+    private static int parseInt(String value, String field) {
+        if (value == null || value.isBlank()) return 0;
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(field + " must be a whole number.");
         }
     }
 
@@ -99,9 +143,14 @@ public class AeroController {
         return "my-trips";
     }
 
+    // Booking actions are limited to the signed-in owner of the booking or an
+    // ADMIN. Someone else's PNR is answered exactly like an unknown PNR.
+    private static final String NOT_FOUND = "Booking not found.";
+
     @PostMapping("/bookings/{pnr}/checkin")
-    public String checkIn(@PathVariable String pnr, RedirectAttributes ra) {
+    public String checkIn(@PathVariable String pnr, Authentication auth, RedirectAttributes ra) {
         try {
+            if (!bookingService.canAccess(pnr, auth)) throw new IllegalArgumentException(NOT_FOUND);
             bookingService.checkIn(pnr, LocalDateTime.now());
             ra.addFlashAttribute("success", "Check-in complete! Boarding pass and baggage tag updated.");
         } catch (Exception e) {
@@ -113,8 +162,10 @@ public class AeroController {
     @PostMapping("/bookings/{pnr}/cancel")
     public String cancel(@PathVariable String pnr,
                          @RequestParam(defaultValue = "Passenger request") String reason,
+                         Authentication auth,
                          RedirectAttributes ra) {
         try {
+            if (!bookingService.canAccess(pnr, auth)) throw new IllegalArgumentException(NOT_FOUND);
             bookingService.cancelBooking(pnr, reason);
             ra.addFlashAttribute("success", "Booking " + pnr + " cancelled and seat released.");
         } catch (Exception e) {
@@ -124,8 +175,14 @@ public class AeroController {
     }
 
     @GetMapping("/boarding-pass/{pnr}")
-    public String boardingPass(@PathVariable String pnr, Model model) {
-        BookingSummary booking = bookingService.findByPnr(pnr).orElseThrow();
+    public String boardingPass(@PathVariable String pnr, Authentication auth, Model model) {
+        if (!bookingService.canAccess(pnr, auth)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.NOT_FOUND, NOT_FOUND);
+        }
+        BookingSummary booking = bookingService.findByPnr(pnr).orElseThrow(() ->
+                new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND, NOT_FOUND));
         String qrContent = booking.qrToken() != null ? booking.qrToken() : "PENDING-" + booking.pnr();
         model.addAttribute("booking", booking);
         model.addAttribute("qrBase64", qrService.generateQrBase64(qrContent, 200));
@@ -144,9 +201,9 @@ public class AeroController {
 
     @GetMapping("/admin")
     public String adminDashboard(Model model) {
-        model.addAttribute("totalFlights", jdbc.queryForObject("SELECT COUNT(*) FROM flights", Integer.class));
-        model.addAttribute("totalBookings", jdbc.queryForObject("SELECT COUNT(*) FROM bookings", Integer.class));
-        model.addAttribute("occupiedSeats", jdbc.queryForObject("SELECT COUNT(*) FROM occupancy", Integer.class));
+        model.addAttribute("totalFlights", jdbc.queryForObject("SELECT COUNT(*) FROM aero_flights", Integer.class));
+        model.addAttribute("totalBookings", jdbc.queryForObject("SELECT COUNT(*) FROM aero_bookings", Integer.class));
+        model.addAttribute("occupiedSeats", jdbc.queryForObject("SELECT COUNT(*) FROM aero_occupancy", Integer.class));
         model.addAttribute("flights", flightRepo.findAll());
         model.addAttribute("baggageRecords", bookingService.findAllBaggageRecords());
         return "admin";

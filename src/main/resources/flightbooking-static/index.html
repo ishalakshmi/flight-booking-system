@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flights – FlightBooking</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body data-page="flights">
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html">Flight<span>Booking</span></a>
+      <nav class="nav" aria-label="Main">
+        <a href="index.html" data-page="flights">Flights</a>
+        <a href="booking.html" data-page="booking">Manage booking</a>
+        <a href="admin.html" data-page="admin">Admin</a>
+        <a href="manifest.html" data-page="manifest">Manifest</a>
+        <a href="/">AERO home</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="inner">
+    <div class="page-title">
+      <h1>Find a flight</h1>
+      <span class="muted small" id="result-count" aria-live="polite"></span>
+    </div>
+
+    <section class="card" aria-labelledby="search-heading">
+      <h2 id="search-heading" class="visually-hidden">Search flights</h2>
+      <form id="search-form" novalidate>
+        <div class="form-row">
+          <div class="field">
+            <label for="source">From</label>
+            <input id="source" name="source" list="cities" autocomplete="off" maxlength="100" placeholder="Any city" data-error="source-error">
+            <span class="error-msg" id="source-error"></span>
+          </div>
+          <div class="field">
+            <label for="destination">To</label>
+            <input id="destination" name="destination" list="cities" autocomplete="off" maxlength="100" placeholder="Any city" data-error="destination-error">
+            <span class="error-msg" id="destination-error"></span>
+          </div>
+          <div class="field">
+            <label for="departureDate">Departure date</label>
+            <input id="departureDate" name="departureDate" type="date" data-error="date-error">
+            <span class="error-msg" id="date-error"></span>
+          </div>
+          <div class="field">
+            <div class="actions" style="margin:0">
+              <button class="btn" type="submit" id="search-btn">Search</button>
+              <button class="btn secondary" type="reset" id="reset-btn">Show all</button>
+            </div>
+          </div>
+        </div>
+        <datalist id="cities"></datalist>
+      </form>
+    </section>
+
+    <div id="alert" class="alert" hidden></div>
+    <section id="results" class="flight-list" aria-live="polite" aria-busy="true"></section>
+  </main>
+
+  <footer class="site-footer">FlightBooking · part of the unified AERO + FlightBooking system · data from <span class="mono">/api</span> on this server</footer>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/flights.js"></script>
+</body>
+</html>

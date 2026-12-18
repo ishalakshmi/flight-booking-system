@@ -31,3 +31,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Local runtime data (personal data – never commit) ###
+local-data/

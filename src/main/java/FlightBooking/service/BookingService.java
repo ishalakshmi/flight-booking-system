@@ -3,6 +3,7 @@ package FlightBooking.service;
 import FlightBooking.exception.ResourceNotFoundException;
 import FlightBooking.model.Booking;
 import FlightBooking.model.Flight;
+import FlightBooking.model.Passenger;
 import FlightBooking.model.SeatLayout;
 import FlightBooking.repository.BookingRepository;
 import FlightBooking.repository.FlightRepository;
@@ -11,12 +12,17 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 @Service
@@ -30,6 +36,9 @@ public class BookingService {
     public static final String STATUS_CANCELLED = "CANCELLED";
     public static final String CHECKIN_NOT_CHECKED_IN = "NOT_CHECKED_IN";
     public static final String CHECKIN_CHECKED_IN = "CHECKED_IN";
+
+    /** Upper limit of seats (passengers) in one booking. */
+    public static final int MAX_PASSENGERS_PER_BOOKING = 9;
 
     // PNR: 6 characters, no 0/O/1/I to avoid misreading.
     private static final String PNR_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -59,74 +68,74 @@ public class BookingService {
     }
 
     public List<Booking> getAllBookings() {
-        return bookingRepository.findAll();
+        List<Booking> bookings = bookingRepository.findAll();
+        Map<Long, List<Passenger>> passengers = bookingRepository.findAllPassengersGroupedByBooking();
+        bookings.forEach(b -> b.setPassengers(passengers.getOrDefault(b.getBookingId(), List.of())));
+        return bookings;
     }
 
     public Booking getBookingById(Long bookingId) {
-        return bookingRepository.findById(bookingId)
+        return withPassengers(bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        "Booking not found with ID: " + bookingId));
+                        "Booking not found with ID: " + bookingId)));
     }
 
-    /** Feature 5 – look up a booking by its PNR (case-insensitive). */
+    /** Feature 5 – look up a booking by its PNR (case-insensitive), with all passengers. */
     public Booking getBookingByPnr(String pnr) {
         String normalized = pnr == null ? "" : pnr.trim().toUpperCase();
-        return bookingRepository.findByPnr(normalized)
+        return withPassengers(bookingRepository.findByPnr(normalized)
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        "No booking found for PNR: " + normalized));
+                        "No booking found for PNR: " + normalized)));
     }
 
     /**
-     * Creates a booking atomically:
-     * 1. Validates passenger details, flight ID and seat number format.
+     * Passenger "manage booking" check: the PNR must exist and the last name
+     * must match a traveller of the booking (case-insensitive). Unknown PNR and
+     * wrong name give the SAME message so a caller cannot tell which was wrong.
+     */
+    public Booking verifyManageAccess(String pnr, String lastName) {
+        String normalizedPnr = pnr == null ? "" : pnr.trim().toUpperCase();
+        String last = lastName == null ? "" : lastName.trim().replaceAll("\\s+", " ").toLowerCase();
+        if (normalizedPnr.isEmpty() || last.isEmpty()) {
+            throw new IllegalArgumentException("PNR and last name are required.");
+        }
+        ResourceNotFoundException noMatch =
+                new ResourceNotFoundException("No booking matches this PNR and last name.");
+        Booking booking = bookingRepository.findByPnr(normalizedPnr).map(this::withPassengers).orElseThrow(() -> noMatch);
+        boolean match = booking.getPassengers().stream()
+                .map(p -> p.getPassengerName().trim().replaceAll("\\s+", " ").toLowerCase())
+                .anyMatch(name -> name.equals(last) || name.endsWith(" " + last));
+        if (!match) {
+            throw noMatch;
+        }
+        return booking;
+    }
+
+    /**
+     * Creates a booking atomically – for one seat or for several seats under
+     * one PNR.
+     *
+     * Request shapes:
+     *   single: { passengerName, email, phone, flightId, seatNumber }
+     *   multi:  { email, phone, flightId, passengers: [ {passengerName, seatNumber}, ... ] }
+     *
+     * 1. Validates contact details, flight ID, every passenger and seat.
      * 2. Locks the flight row (serialises concurrent bookings on the flight).
      * 3. Rejects flights that have already departed.
-     * 4. Rejects the booking if no seats are left.
-     * 5. Checks the seat exists in the flight's layout and is not taken.
-     * 6. Inserts the booking with a unique PNR, the occupancy row, and
-     *    decrements available_seats – all in one transaction.
+     * 4. Rejects the booking if not enough seats are left.
+     * 5. Checks every seat exists in the layout and is free – if ANY selected
+     *    seat is unavailable the WHOLE booking is rejected.
+     * 6. Inserts the booking (unique PNR), one passenger row and one occupancy
+     *    row per seat, and decrements available_seats – in one transaction, so
+     *    any failure rolls everything back.
      */
     @Transactional
     public Booking createBooking(Booking request) {
         if (request == null) {
             throw new IllegalArgumentException("Request body is required.");
         }
-        // ── 1. Input validation ───────────────────────────────────────────────
-        String name = request.getPassengerName() == null ? null : request.getPassengerName().trim();
-        if (name == null || name.isEmpty()) {
-            throw new IllegalArgumentException("Passenger name is required.");
-        }
-        if (!NAME_PATTERN.matcher(name).matches()) {
-            throw new IllegalArgumentException(
-                    "Passenger name must be 2-150 characters and contain only letters, spaces, '.', ''' or '-'.");
-        }
-        String email = request.getEmail() == null ? null : request.getEmail().trim();
-        if (email == null || email.length() > 255 || !EMAIL_PATTERN.matcher(email).matches()) {
-            throw new IllegalArgumentException("A valid email address is required.");
-        }
-        if (request.getPhone() == null || request.getPhone().isBlank()) {
-            throw new IllegalArgumentException("Phone number is required.");
-        }
-        String phone = request.getPhone().trim().replaceAll("[\\s()-]", "");
-        if (!PHONE_PATTERN.matcher(phone).matches()) {
-            throw new IllegalArgumentException(
-                    "Phone number must contain 7-15 digits (optionally starting with '+').");
-        }
-        if (request.getFlightId() == null) {
-            throw new IllegalArgumentException("Flight ID is required.");
-        }
-        if (request.getFlightId() <= 0) {
-            throw new IllegalArgumentException("Flight ID must be a positive number.");
-        }
-        if (request.getSeatNumber() == null || request.getSeatNumber().isBlank()) {
-            throw new IllegalArgumentException("Seat number is required.");
-        }
-        String seat = SeatLayout.normalizeSeatNumber(request.getSeatNumber());
-        if (seat == null) {
-            throw new IllegalArgumentException(
-                    "Invalid seat number '" + request.getSeatNumber()
-                    + "'. Use column letter and row number, e.g. A12.");
-        }
+        List<Passenger> travellers = validateRequest(request);
+        int seatsRequested = travellers.size();
 
         // ── 2. Flight existence (row locked until commit) ─────────────────────
         Flight flight = flightRepository.findByIdForUpdate(request.getFlightId())
@@ -146,51 +155,64 @@ public class BookingService {
             throw new IllegalStateException(
                     "No seats available on flight " + flight.getFlightNumber() + ".");
         }
-
-        // ── 5. Seat belongs to the layout and is free ─────────────────────────
-        SeatLayout layout = SeatLayout.parse(flight.getSeatLayout());
-        if (!layout.isValidSeat(seat, flight.getTotalSeats())) {
-            throw new IllegalArgumentException(
-                    "Seat " + seat + " does not exist on flight " + flight.getFlightNumber()
-                    + " (layout " + layout.getLayout() + ", rows 1-"
-                    + layout.rowCount(flight.getTotalSeats()) + ", "
-                    + flight.getTotalSeats() + " seats).");
-        }
-        if (occupancyRepository.isSeatBooked(flight.getFlightId(), seat)) {
+        if (flight.getAvailableSeats() < seatsRequested) {
             throw new IllegalStateException(
-                    "Seat " + seat + " is already booked on flight " + flight.getFlightNumber() + ".");
+                    "Only " + flight.getAvailableSeats() + " seat(s) available on flight "
+                    + flight.getFlightNumber() + "; " + seatsRequested + " requested.");
         }
 
-        // ── 6. Persist booking, occupancy and seat count ──────────────────────
+        // ── 5. Every seat belongs to the layout and is free ───────────────────
+        SeatLayout layout = SeatLayout.parse(flight.getSeatLayout());
+        for (Passenger p : travellers) {
+            if (!layout.isValidSeat(p.getSeatNumber(), flight.getTotalSeats())) {
+                throw new IllegalArgumentException(
+                        "Seat " + p.getSeatNumber() + " does not exist on flight " + flight.getFlightNumber()
+                        + " (layout " + layout.getLayout() + ", rows 1-"
+                        + layout.rowCount(flight.getTotalSeats()) + ", "
+                        + flight.getTotalSeats() + " seats).");
+            }
+        }
+        List<String> taken = travellers.stream()
+                .map(Passenger::getSeatNumber)
+                .filter(seat -> occupancyRepository.isSeatBooked(flight.getFlightId(), seat))
+                .toList();
+        if (!taken.isEmpty()) {
+            throw seatsTaken(taken, flight);
+        }
+
+        // ── 6. Persist booking, passengers, occupancy and seat count ──────────
+        Passenger lead = travellers.get(0);
         Booking toSave = new Booking();
-        toSave.setPassengerName(name);
-        toSave.setEmail(email);
-        toSave.setPhone(phone);
+        toSave.setPassengerName(lead.getPassengerName());
+        toSave.setEmail(request.getEmail().trim());
+        toSave.setPhone(normalizePhone(request.getPhone()));
         toSave.setFlightId(flight.getFlightId());
-        toSave.setSeatNumber(seat);
+        toSave.setSeatNumber(lead.getSeatNumber());
         toSave.setBookingStatus(STATUS_CONFIRMED);
         toSave.setBookingTime(now);
         toSave.setCheckinStatus(CHECKIN_NOT_CHECKED_IN);
         toSave.setPnr(generateUniquePnr());
+        toSave.setTotalFare(flight.getPrice() == null ? null
+                : flight.getPrice().multiply(BigDecimal.valueOf(seatsRequested)));
 
         Long newBookingId = bookingRepository.save(toSave);
 
-        try {
-            occupancyRepository.insert(flight.getFlightId(), seat, newBookingId);
-        } catch (DuplicateKeyException e) {
-            // uq_flight_seat backstop – the transaction is rolled back.
-            throw new IllegalStateException(
-                    "Seat " + seat + " is already booked on flight " + flight.getFlightNumber() + ".");
+        for (Passenger p : travellers) {
+            bookingRepository.savePassenger(newBookingId, flight.getFlightId(), p);
+            try {
+                occupancyRepository.insert(flight.getFlightId(), p.getSeatNumber(), newBookingId);
+            } catch (DuplicateKeyException e) {
+                // uq_flight_seat backstop – the whole transaction is rolled back.
+                throw seatsTaken(List.of(p.getSeatNumber()), flight);
+            }
         }
 
-        if (flightRepository.decrementAvailableSeatIfAny(flight.getFlightId()) != 1) {
+        if (flightRepository.decrementAvailableSeats(flight.getFlightId(), seatsRequested) != 1) {
             throw new IllegalStateException(
                     "No seats available on flight " + flight.getFlightNumber() + ".");
         }
 
-        return bookingRepository.findById(newBookingId)
-                .orElseThrow(() -> new IllegalStateException(
-                        "Failed to retrieve newly created booking."));
+        return getBookingById(newBookingId);
     }
 
     // ── Feature 6 – cancellation ─────────────────────────────────────────────
@@ -206,9 +228,9 @@ public class BookingService {
     }
 
     /**
-     * Cancels a CONFIRMED booking before departure, releases its seat and
-     * restores one available seat. The conditional status update guarantees
-     * the seat is restored exactly once even under concurrent requests.
+     * Cancels a CONFIRMED booking before departure, releases ALL its seats and
+     * restores that many available seats. The conditional status update
+     * guarantees the seats are restored exactly once even under concurrency.
      */
     private Booking cancel(Booking booking) {
         if (STATUS_CANCELLED.equalsIgnoreCase(booking.getBookingStatus())) {
@@ -238,8 +260,8 @@ public class BookingService {
             throw new IllegalStateException(
                     "Booking " + booking.getPnr() + " is already cancelled.");
         }
-        occupancyRepository.deleteByBookingId(booking.getBookingId());
-        if (flightRepository.incrementAvailableSeatIfBelowTotal(flight.getFlightId()) != 1) {
+        int released = occupancyRepository.deleteByBookingId(booking.getBookingId());
+        if (released < 1 || flightRepository.incrementAvailableSeats(flight.getFlightId(), released) != 1) {
             throw new IllegalStateException(
                     "Seat count for flight " + flight.getFlightNumber()
                     + " is inconsistent; cancellation rolled back.");
@@ -251,14 +273,164 @@ public class BookingService {
     // ── Feature 7 – check-in with time window ────────────────────────────────
 
     /**
-     * Performs check-in for a booking.
+     * Booking-level check-in: checks in every passenger of the booking who is
+     * not yet checked in (one passenger for single-seat bookings).
      * Rules: booking must be CONFIRMED, not already checked in, and the current
      * time must be within [departure − 48h, departure − 1h).
      */
     @Transactional
     public Booking checkIn(Long bookingId) {
         Booking booking = getBookingById(bookingId);
+        if (CHECKIN_CHECKED_IN.equalsIgnoreCase(booking.getCheckinStatus())) {
+            requireConfirmed(booking);
+            throw new IllegalStateException(
+                    "Passenger has already checked in for booking ID: " + bookingId);
+        }
+        LocalDateTime now = requireCheckinOpen(booking);
 
+        bookingRepository.markAllPassengersCheckedIn(bookingId, now);
+        if (bookingRepository.markCheckedIn(bookingId, now) != 1) {
+            throw new IllegalStateException(
+                    "Passenger has already checked in for booking ID: " + bookingId);
+        }
+        return getBookingById(bookingId);
+    }
+
+    /**
+     * Passenger-level check-in for multi-passenger bookings. Same rules as
+     * {@link #checkIn(Long)}; once every passenger is checked in the booking
+     * itself becomes CHECKED_IN.
+     */
+    @Transactional
+    public Booking checkInPassenger(Long bookingId, Long passengerId) {
+        Booking booking = getBookingById(bookingId);
+        Passenger passenger = booking.getPassengers().stream()
+                .filter(p -> p.getPassengerId().equals(passengerId))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Passenger " + passengerId + " is not part of booking ID: " + bookingId));
+        if (CHECKIN_CHECKED_IN.equalsIgnoreCase(passenger.getCheckinStatus())) {
+            requireConfirmed(booking);
+            throw new IllegalStateException(
+                    "Passenger " + passenger.getPassengerName() + " has already checked in.");
+        }
+        LocalDateTime now = requireCheckinOpen(booking);
+
+        if (bookingRepository.markPassengerCheckedIn(passengerId, now) != 1) {
+            throw new IllegalStateException(
+                    "Passenger " + passenger.getPassengerName() + " has already checked in.");
+        }
+        if (bookingRepository.countPassengersNotCheckedIn(bookingId) == 0) {
+            bookingRepository.markCheckedIn(bookingId, now);
+        }
+        return getBookingById(bookingId);
+    }
+
+    // ── helpers ──────────────────────────────────────────────────────────────
+
+    /**
+     * Validates the request and returns the travellers with canonical seat
+     * numbers. Single-seat requests keep their original validation order and
+     * messages; multi-seat messages are prefixed with the passenger number.
+     */
+    private List<Passenger> validateRequest(Booking request) {
+        List<Passenger> requested = request.getPassengers();
+        boolean multi = requested != null;
+
+        if (!multi) {
+            String name = validName(request.getPassengerName(), "");
+            validateContact(request);
+            String seat = validSeat(request.getSeatNumber(), "");
+            return List.of(new Passenger(name, seat));
+        }
+
+        if (request.getPassengerName() != null || request.getSeatNumber() != null) {
+            throw new IllegalArgumentException(
+                    "Send either passengerName and seatNumber (one passenger) or a passengers list, not both.");
+        }
+        validateContact(request);
+        if (requested.isEmpty()) {
+            throw new IllegalArgumentException("At least one passenger is required.");
+        }
+        if (requested.size() > MAX_PASSENGERS_PER_BOOKING) {
+            throw new IllegalArgumentException("A booking can contain at most "
+                    + MAX_PASSENGERS_PER_BOOKING + " passengers; " + requested.size() + " were sent.");
+        }
+        List<Passenger> travellers = new ArrayList<>(requested.size());
+        Set<String> seats = new LinkedHashSet<>();
+        for (int i = 0; i < requested.size(); i++) {
+            Passenger p = requested.get(i);
+            String prefix = "Passenger " + (i + 1) + ": ";
+            if (p == null) {
+                throw new IllegalArgumentException(prefix + "details are required.");
+            }
+            String name = validName(p.getPassengerName(), prefix);
+            String seat = validSeat(p.getSeatNumber(), prefix);
+            if (!seats.add(seat)) {
+                throw new IllegalArgumentException(
+                        "Seat " + seat + " is selected more than once. Each passenger needs a different seat.");
+            }
+            travellers.add(new Passenger(name, seat));
+        }
+        return travellers;
+    }
+
+    private static String validName(String raw, String prefix) {
+        String name = raw == null ? null : raw.trim();
+        if (name == null || name.isEmpty()) {
+            throw new IllegalArgumentException(prefix + "Passenger name is required.");
+        }
+        if (!NAME_PATTERN.matcher(name).matches()) {
+            throw new IllegalArgumentException(prefix
+                    + "Passenger name must be 2-150 characters and contain only letters, spaces, '.', ''' or '-'.");
+        }
+        return name;
+    }
+
+    private static String validSeat(String raw, String prefix) {
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalArgumentException(prefix + "Seat number is required.");
+        }
+        String seat = SeatLayout.normalizeSeatNumber(raw);
+        if (seat == null) {
+            throw new IllegalArgumentException(prefix
+                    + "Invalid seat number '" + raw + "'. Use column letter and row number, e.g. A12.");
+        }
+        return seat;
+    }
+
+    private static void validateContact(Booking request) {
+        String email = request.getEmail() == null ? null : request.getEmail().trim();
+        if (email == null || email.length() > 255 || !EMAIL_PATTERN.matcher(email).matches()) {
+            throw new IllegalArgumentException("A valid email address is required.");
+        }
+        if (request.getPhone() == null || request.getPhone().isBlank()) {
+            throw new IllegalArgumentException("Phone number is required.");
+        }
+        if (!PHONE_PATTERN.matcher(normalizePhone(request.getPhone())).matches()) {
+            throw new IllegalArgumentException(
+                    "Phone number must contain 7-15 digits (optionally starting with '+').");
+        }
+        if (request.getFlightId() == null) {
+            throw new IllegalArgumentException("Flight ID is required.");
+        }
+        if (request.getFlightId() <= 0) {
+            throw new IllegalArgumentException("Flight ID must be a positive number.");
+        }
+    }
+
+    private static String normalizePhone(String phone) {
+        return phone.trim().replaceAll("[\\s()-]", "");
+    }
+
+    private static IllegalStateException seatsTaken(List<String> seats, Flight flight) {
+        return new IllegalStateException(seats.size() == 1
+                ? "Seat " + seats.get(0) + " is already booked on flight " + flight.getFlightNumber() + "."
+                : "Seats " + String.join(", ", seats) + " are already booked on flight "
+                  + flight.getFlightNumber() + ". No seats were booked.");
+    }
+
+    private static void requireConfirmed(Booking booking) {
         if (STATUS_CANCELLED.equalsIgnoreCase(booking.getBookingStatus())) {
             throw new IllegalStateException(
                     "Booking " + booking.getPnr() + " is cancelled. Cancelled bookings cannot check in.");
@@ -268,14 +440,14 @@ public class BookingService {
                     "Check-in is not allowed for bookings with status: "
                     + booking.getBookingStatus());
         }
-        if (CHECKIN_CHECKED_IN.equalsIgnoreCase(booking.getCheckinStatus())) {
-            throw new IllegalStateException(
-                    "Passenger has already checked in for booking ID: " + bookingId);
-        }
+    }
 
+    /** Status and time-window rules for check-in; returns "now" when allowed. */
+    private LocalDateTime requireCheckinOpen(Booking booking) {
+        requireConfirmed(booking);
         Flight flight = flightRepository.findById(booking.getFlightId())
                 .orElseThrow(() -> new IllegalStateException(
-                        "Flight not found for booking ID: " + bookingId));
+                        "Flight not found for booking ID: " + booking.getBookingId()));
 
         LocalDateTime now = now();
         LocalDateTime departure = flight.getDepartureTime();
@@ -297,16 +469,22 @@ public class BookingService {
                     "Check-in for flight " + flight.getFlightNumber() + " closed at " + closesAt
                     + " (1 hour before departure at " + departure + ").");
         }
-
-        if (bookingRepository.markCheckedIn(bookingId, now) != 1) {
-            throw new IllegalStateException(
-                    "Passenger has already checked in for booking ID: " + bookingId);
-        }
-
-        return getBookingById(bookingId);
+        return now;
     }
 
-    // ── helpers ──────────────────────────────────────────────────────────────
+    private Booking withPassengers(Booking booking) {
+        List<Passenger> passengers = bookingRepository.findPassengersByBookingId(booking.getBookingId());
+        flightRepository.findById(booking.getFlightId()).ifPresent(flight -> {
+            SeatLayout layout = SeatLayout.parse(flight.getSeatLayout());
+            passengers.forEach(p -> {
+                if (layout.isValidSeat(p.getSeatNumber(), flight.getTotalSeats())) {
+                    p.setSeatType(layout.typeOf(p.getSeatNumber()));
+                }
+            });
+        });
+        booking.setPassengers(passengers);
+        return booking;
+    }
 
     private LocalDateTime now() {
         // Second precision keeps stored timestamps and comparisons stable.

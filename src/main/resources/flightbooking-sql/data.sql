@@ -58,3 +58,19 @@ INSERT INTO flights (flight_number, source, destination, departure_time, arrival
     ('AI606', 'Hyderabad', 'Goa',       DATEADD('HOUR', 24, LOCALTIMESTAMP(0)),   DATEADD('MINUTE', 1530, LOCALTIMESTAMP(0)), 180, 180, 3600.00, 'ABC-DEF'),
     ('AI707', 'Pune',      'Jaipur',    DATEADD('HOUR', -2, LOCALTIMESTAMP(0)),   DATEADD('MINUTE', -30, LOCALTIMESTAMP(0)),  120, 120, 4300.00, 'AB-CD'),
     ('AI808', 'Goa',       'Hyderabad', DATEADD('MINUTE', 30, LOCALTIMESTAMP(0)), DATEADD('MINUTE', 120, LOCALTIMESTAMP(0)),  180, 180, 3700.00, 'ABC-DEF');
+
+-- ============================================================
+-- Multi-passenger bookings (existing rows above are left untouched)
+-- ============================================================
+
+-- 8. Every existing booking becomes a one-passenger booking: copy its
+--    passenger, seat and check-in state into `passengers` (non-destructive).
+INSERT INTO passengers (booking_id, flight_id, passenger_name, seat_number, checkin_status, checkin_time)
+SELECT b.booking_id, b.flight_id, b.passenger_name, b.seat_number, b.checkin_status, b.checkin_time
+FROM bookings b
+WHERE NOT EXISTS (SELECT 1 FROM passengers p WHERE p.booking_id = b.booking_id);
+
+-- 9. Fare of existing bookings = flight price x 1 passenger.
+UPDATE bookings b
+SET total_fare = (SELECT f.price FROM flights f WHERE f.flight_id = b.flight_id)
+WHERE b.total_fare IS NULL;

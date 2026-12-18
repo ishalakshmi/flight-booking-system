@@ -1,27 +1,31 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head><meta charset="UTF-8"><title>Book Seat – AERO</title><link rel="stylesheet" th:href="@{/css/aero.css}"></head>
+<head><meta charset="UTF-8"><title>Book Seats – AERO</title><link rel="stylesheet" th:href="@{/css/aero.css}">
+<style>
+    .pax-card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 1rem; display: grid; gap: .75rem; }
+    .pax-head { display: flex; justify-content: space-between; align-items: center; }
+    .pax-head strong { color: var(--navy); }
+    .pax-list { display: grid; gap: 1rem; }
+    .seat { cursor: pointer; }
+</style>
+</head>
 <body>
 <nav class="aero-nav">
     <a class="brand" th:href="@{/}">AERO<span>✈</span></a>
     <div class="links"><a th:href="@{/}">Home</a><a th:href="@{/my-trips}">My Trips</a></div>
 </nav>
-<div class="container" style="max-width:760px;">
-    <div th:if="${error}" class="alert alert-error" th:text="${error}"></div>
+<div class="container" style="max-width:860px;">
+    <div th:if="${error}" class="alert alert-error" th:text="${error}" role="alert"></div>
     <div class="card">
         <h2 th:text="${'Book Flight ' + flight.flightNumber + ' (' + flight.originCode + ' → ' + flight.destinationCode + ')'}">Book</h2>
         <p style="color:#64748b;margin-bottom:1.25rem;"
-           th:text="${flight.aircraftModel + ' • Base Fare ₹' + flight.fare + ' • ' + flight.baggageAllowance}">Info</p>
+           th:text="${flight.aircraftModel + ' • Base Fare ₹' + flight.fare + ' per passenger • ' + flight.baggageAllowance}">Info</p>
 
-        <form th:action="@{'/flights/' + ${flight.id} + '/book'}" method="post" style="display:grid;gap:1rem;">
+        <form th:action="@{'/flights/' + ${flight.id} + '/book'}" method="post" id="book-form" style="display:grid;gap:1rem;">
             <div class="form-row">
-                <div><label>Passenger Full Name</label><input name="passengerName" required placeholder="e.g. Ganesh Kumar"></div>
-                <div><label>Age</label><input name="age" type="number" min="1" max="120" required value="28"></div>
-            </div>
-            <div class="form-row">
-                <div><label>Contact Email</label><input name="contactEmail" type="email" required value="ganesh@example.com"></div>
-                <div><label>Travel Class</label>
-                    <select name="travelClass">
+                <div><label for="contactEmail">Contact Email</label><input id="contactEmail" name="contactEmail" type="email" required value="ganesh@example.com"></div>
+                <div><label for="travelClass">Travel Class</label>
+                    <select id="travelClass" name="travelClass">
                         <option value="ECONOMY">Economy</option>
                         <option value="PREMIUM_ECONOMY">Premium Economy</option>
                         <option value="BUSINESS">Business</option>
@@ -30,51 +34,119 @@
             </div>
 
             <div>
-                <label><strong>Select Seat</strong> (Unique per flight)</label>
-                <input type="hidden" id="seatInput" name="seatNumber" required value="1A">
-                <div class="seat-grid" id="seatGrid"></div>
-                <small style="color:#64748b;">Selected seat: <strong id="selectedSeatLabel">1A</strong></small>
+                <label><strong>Select Seats</strong> – one per passenger, up to 9 (unique per flight)</label>
+                <div class="seat-grid" id="seatGrid" role="group" aria-label="Seat map"></div>
+                <small style="color:#64748b;">Selected: <strong id="selectedSeatLabel" aria-live="polite">none</strong></small>
             </div>
 
-            <div class="form-row">
-                <div><label>Passenger Meal Preference</label>
-                    <select name="mealId">
-                        <option value="">No Meal</option>
-                        <option th:each="m : ${meals}" th:value="${m.id}" th:text="${m.name + ' (' + m.category + ') +₹' + m.price}"></option>
-                    </select>
-                </div>
-                <div><label>Extra Checked Baggage (kg) — ₹<span th:text="${flight.extraBaggageRatePerKg}">450</span>/kg</label>
-                    <input name="extraBaggageKg" type="number" min="0" max="50" value="0">
-                </div>
-            </div>
-            <div class="form-row">
-                <div><label>Allergy Info</label><input name="allergyInfo" placeholder="e.g. Peanut allergy / None"></div>
-                <div><label>Special Instructions</label><input name="specialInstructions" placeholder="e.g. Low spice"></div>
-            </div>
-            <button class="btn btn-primary" type="submit">Confirm Booking &amp; Generate PNR</button>
+            <div class="pax-list" id="paxList" aria-live="polite"></div>
+            <p id="noPax" style="color:#64748b;">Select a seat to add a passenger.</p>
+
+            <p><strong>Estimated base fare:</strong> <span id="fareTotal">₹0</span>
+               <small style="color:#64748b;">(+ meals and extra baggage)</small></p>
+            <button class="btn btn-primary" type="submit" id="submitBtn">Confirm Booking &amp; Generate PNR</button>
         </form>
     </div>
 </div>
+
+<!-- one passenger card; cloned per selected seat -->
+<template id="paxTemplate">
+    <div class="pax-card">
+        <div class="pax-head"><strong class="pax-title">Passenger</strong>
+            <button type="button" class="btn btn-outline pax-remove" style="padding:.25rem .7rem;">Remove</button></div>
+        <input type="hidden" name="seatNumber">
+        <div class="form-row">
+            <div><label>Full Name</label><input name="passengerName" required maxlength="120" placeholder="e.g. Ganesh Kumar"></div>
+            <div><label>Age</label><input name="age" type="number" min="0" max="120" required value="28"></div>
+        </div>
+        <div class="form-row">
+            <div><label>Meal Preference</label>
+                <select name="mealId">
+                    <option value="">No Meal</option>
+                    <option th:each="m : ${meals}" th:value="${m.id}" th:text="${m.name + ' (' + m.category + ') +₹' + m.price}"></option>
+                </select>
+            </div>
+            <div><label>Extra Checked Baggage (kg) — ₹<span th:text="${flight.extraBaggageRatePerKg}">450</span>/kg</label>
+                <input name="extraBaggageKg" type="number" min="0" max="50" value="0">
+            </div>
+        </div>
+        <div class="form-row">
+            <div><label>Allergy Info</label><input name="allergyInfo" placeholder="e.g. Peanut allergy / None"></div>
+            <div><label>Special Instructions</label><input name="specialInstructions" placeholder="e.g. Low spice"></div>
+        </div>
+    </div>
+</template>
+
 <script th:inline="javascript">
     const occupied = /*[[${occupiedSeats}]]*/ [];
+    const fare = /*[[${flight.fare}]]*/ 0;
+    const MAX = 9;
     const grid = document.getElementById('seatGrid');
-    const seatInput = document.getElementById('seatInput');
+    const list = document.getElementById('paxList');
     const label = document.getElementById('selectedSeatLabel');
+    const tpl = document.getElementById('paxTemplate');
     const rows = [1, 2, 3, 4, 5], cols = ['A','B','C','D','E','F'];
+    let selected = [];
+
     rows.forEach(r => cols.forEach(c => {
         const s = r + c;
         const div = document.createElement('div');
         div.className = 'seat' + (occupied.includes(s) ? ' occupied' : '');
         div.textContent = s;
+        div.dataset.seat = s;
         if (!occupied.includes(s)) {
-            div.onclick = () => {
-                document.querySelectorAll('.seat').forEach(el => el.classList.remove('selected'));
-                div.classList.add('selected');
-                seatInput.value = s;
-                label.textContent = s;
-            };
+            div.tabIndex = 0;
+            div.setAttribute('role', 'button');
+            div.setAttribute('aria-pressed', 'false');
+            const toggle = () => toggleSeat(s);
+            div.onclick = toggle;
+            div.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } };
         }
         grid.appendChild(div);
     }));
+
+    function toggleSeat(s) {
+        if (selected.includes(s)) {
+            selected = selected.filter(x => x !== s);
+            list.querySelector(`[data-card="${s}"]`)?.remove();
+        } else {
+            if (selected.length >= MAX) { alertMsg(`A booking can contain at most ${MAX} passengers.`); return; }
+            selected.push(s);
+            const card = tpl.content.firstElementChild.cloneNode(true);
+            card.dataset.card = s;
+            card.querySelector('input[name="seatNumber"]').value = s;
+            card.querySelector('.pax-remove').onclick = () => toggleSeat(s);
+            list.appendChild(card);
+        }
+        refresh();
+    }
+
+    function refresh() {
+        document.querySelectorAll('.seat[data-seat]').forEach(el =>
+            { el.classList.toggle('selected', selected.includes(el.dataset.seat));
+              if (el.hasAttribute('aria-pressed')) el.setAttribute('aria-pressed', String(selected.includes(el.dataset.seat))); });
+        [...list.children].forEach((card, i) =>
+            card.querySelector('.pax-title').textContent = `Passenger ${i + 1} – Seat ${card.dataset.card}`);
+        label.textContent = selected.length ? selected.join(', ') : 'none';
+        document.getElementById('noPax').hidden = selected.length > 0;
+        document.getElementById('fareTotal').textContent = '₹' + (fare * selected.length).toFixed(2);
+        document.getElementById('submitBtn').textContent = selected.length > 1
+            ? `Confirm Booking for ${selected.length} Passengers & Generate PNR` : 'Confirm Booking & Generate PNR';
+    }
+
+    function alertMsg(text) {
+        let el = document.getElementById('clientError');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'clientError'; el.className = 'alert alert-error'; el.setAttribute('role', 'alert');
+            document.getElementById('book-form').prepend(el);
+        }
+        el.textContent = text;
+    }
+
+    document.getElementById('book-form').addEventListener('submit', (e) => {
+        if (!selected.length) { e.preventDefault(); alertMsg('Select at least one seat – one per passenger.'); }
+    });
+    refresh();
 </script>
 </body></html>

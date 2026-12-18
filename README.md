@@ -1,115 +1,181 @@
-# AERO – Smart Flight Booking & Airline Management System
+# AERO + FlightBooking – Unified Flight Management System
 
-Built with **Java 17**, **Spring Boot 3.2.5**, **Spring MVC**, **Thymeleaf**, **Spring JDBC (JdbcTemplate)**, **H2 Database**, **Spring Security**, **ZXing QR Codes**, and **OpenPDF**.
+One Spring Boot application, one embedded Tomcat, **one port (8080)**, containing both original systems:
 
-## Quick Start (Windows / macOS / Linux)
-1. Ensure **Java 17+** and **Maven 3.8+** are installed.
-2. (Optional) Set environment variables for live maps/tracking (see `.env.example`):
-   ```bash
-   export GOOGLE_MAPS_API_KEY="your_key"
-   export OPENSKY_ENABLED="false"
-   ```
-3. Run tests (including check-in window & duplicate check-in JUnit tests):
-   ```bash
-   mvn clean test
-   ```
-4. Start the application:
-   ```bash
-   mvn spring-boot:run
-   ```
-5. Open `http://localhost:8080` in your browser.
+| Module | Package | What it provides | Served at |
+|---|---|---|---|
+| **AERO** | `com.aero` | Thymeleaf web app: flights, seat booking with meals & baggage, My Trips, check-in, HTML + **PDF boarding pass**, **QR code**, **QR gate verification**, live tracking, admin baggage management | `/`, `/flights/**`, `/my-trips`, `/boarding-pass/**`, `/track/**`, `/admin/**`, `/login` |
+| **FlightBooking** | `FlightBooking` | REST API + HTML/JS frontend: flight search, seat map, **multi-seat booking**, PNR, cancellation, passenger check-in, admin dashboard, passenger manifest | API `/api/**`, pages `/flightbooking/**` |
 
-## Demo Accounts
-- **Passenger:** `ganesh` / `user123`
-- **Admin:** `admin` / `admin123`
-- **H2 Console:** `http://localhost:8080/h2-console` (JDBC URL: `jdbc:h2:mem:aerodb`, User: `sa`, Password: empty)
+Java 17 target · Spring Boot 3.2.5 · Spring MVC · Thymeleaf · Spring JDBC · H2 · Spring Security (BCrypt) · ZXing · OpenPDF.
 
-## Core Business Rules Implemented
-- Unique seat allocation per flight enforced via `occupancy` composite primary key `(flight_id, seat_number, segment)` and service validation.
-- Booking closes at departure; cancellation closes after departure and releases seats.
-- Check-in window strictly opens **48 hours** before departure and closes **1 hour** before departure; only `CONFIRMED` bookings can check in, and only once.
-- Passenger-wise meal customization stored per passenger in `passenger_meal_preferences`.
-- Individual flight tracking routes (`/track/AERO101`, `/track/AERO202`, etc.) clearly labeled `DEMO DATA` until live API credentials are configured.
-
----
-
-# FlightBooking REST API (second application in this repository)
-
-This repository contains **two independent Spring Boot applications** that share one Maven build:
-
-| Application | Main class | Port | H2 database | SQL scripts |
-|---|---|---|---|---|
-| AERO (web UI, default) | `com.aero.AeroApplication` | 8080 | `jdbc:h2:mem:aerodb` | `schema.sql`, `data.sql` |
-| FlightBooking (REST API) | `FlightBooking.FlightBookingApplication` | 8081 | `jdbc:h2:mem:flightdb` | `flightbooking-sql/schema.sql`, `flightbooking-sql/data.sql` |
-
-FlightBooking always runs with the `flightbooking` Spring profile (`application-flightbooking.properties`),
-which overrides the AERO settings in `application.properties`. The two apps never share a database.
-
-## Running
+## Run
 
 ```powershell
-.\mvnw.cmd clean test     # AERO tests + FlightBooking tests
-.\mvnw.cmd package        # target\aero-flight-booking-1.0.0.jar (contains both apps)
-
-# AERO (default) - http://localhost:8080
 .\mvnw.cmd spring-boot:run
-
-# FlightBooking - http://localhost:8081
-.\mvnw.cmd spring-boot:run "-Dstart-class=FlightBooking.FlightBookingApplication"
-
-# From the packaged jar
-java -jar target\aero-flight-booking-1.0.0.jar
-java -cp target\aero-flight-booking-1.0.0.jar "-Dloader.main=FlightBooking.FlightBookingApplication" org.springframework.boot.loader.launch.PropertiesLauncher
 ```
 
-FlightBooking H2 console: `http://localhost:8081/h2-console` (JDBC URL `jdbc:h2:mem:flightdb`, user `sa`, empty password).
+Open **http://localhost:8080** (AERO) – the **FlightBooking** link in the navigation, or
+**http://localhost:8080/flightbooking/**, opens the FlightBooking pages on the same server.
 
-## API
+```powershell
+.\mvnw.cmd test                                   # full test suite (110 tests)
+.\mvnw.cmd package                                # target\aero-flight-booking-1.0.0.jar
+java -jar target\aero-flight-booking-1.0.0.jar    # same app from the jar
+```
 
-| Method | URL | Description |
+Set `PORT` to use another port (default 8080).
+
+### Development accounts (development profile only)
+
+| User | Password | Role |
 |---|---|---|
-| GET | `/api/flights` | All flights |
-| GET | `/api/flights/search?source=&destination=&departureDate=YYYY-MM-DD` | Search flights |
-| GET | `/api/flights/{id}` | Flight details (404 if unknown) |
-| GET | `/api/flights/{id}/seats[?selected=A5]` | Seat map: seat number, type (WINDOW/MIDDLE/AISLE), status (AVAILABLE/BOOKED/SELECTED) |
-| GET | `/api/flights/{id}/manifest` | Confirmed passengers sorted by seat, with check-in status |
-| GET | `/api/bookings` | All bookings |
-| GET | `/api/bookings/{id}` | Booking by ID (404 if unknown) |
-| POST | `/api/bookings` | Create booking, returns the generated PNR |
-| GET | `/api/bookings/pnr/{pnr}` | Booking + flight details by PNR (404 if unknown) |
-| POST | `/api/bookings/{id}/cancel` | Cancel by booking ID |
-| POST | `/api/bookings/pnr/{pnr}/cancel` | Cancel by PNR |
-| POST | `/api/checkin/{bookingId}` | Check in |
-| GET | `/api/occupancy/{flightId}` | Occupied seats |
-| GET | `/api/occupancy/check?flightId=&seatNumber=` | Is a seat taken |
-| GET | `/api/admin/dashboard` | Totals, flight-wise counts, 10 most recent bookings |
-| GET | `/api/admin/flights` | Flight-wise passenger statistics |
-| GET | `/api/admin/bookings[?status=CONFIRMED\|CANCELLED&limit=50]` | Bookings, newest first |
+| `admin` | `admin123` | ADMIN – AERO admin, QR verification, FlightBooking dashboard & manifest, `/api/admin/**` |
+| `ganesh` | `user123` | USER – AERO bookings / My Trips |
 
-Create booking body:
+Passwords are stored as **BCrypt** hashes (`{bcrypt}$2a$…`); plain-text passwords are rejected. These demo
+accounts exist only in the in-memory development database – see *Production* below.
+
+H2 console (development only): `http://localhost:8080/h2-console`, JDBC URL `jdbc:h2:mem:aerodb`, user `sa`, empty password.
+
+## Architecture
+
+* **Single context.** `com.aero.AeroApplication` is the only `@SpringBootApplication`; it scans `com.aero` and `FlightBooking`.
+  AERO beans with clashing names are named explicitly (`aeroFlightRepository`, `aeroBookingService`).
+  FlightBooking's JSON exception handler is scoped to the `FlightBooking` package so AERO keeps its HTML error pages.
+* **One database, two table sets.** Both modules use the same H2 database. AERO's three tables that clashed with
+  FlightBooking were renamed `aero_flights`, `aero_bookings`, `aero_occupancy`; all other tables keep their names.
+  The two flight catalogues remain separate domains (AERO: airports/aircraft/meals/baggage; FlightBooking: city
+  routes with cabin layouts).
+
+  | Module | Tables | Scripts |
+  |---|---|---|
+  | AERO | `users`, `airports`, `aircraft`, `aero_flights`, `aero_bookings`, `booking_passengers`, `aero_occupancy`, `meals`, `passenger_meal_preferences`, `baggage_records`, `checkins`, `cancellations`, `safety_advisories`, `flight_tracking_records`, `notifications` | `schema.sql`, `data.sql` |
+  | FlightBooking | `flights`, `bookings`, `passengers`, `occupancy` | `flightbooking-sql/schema.sql`, `flightbooking-sql/data.sql` |
+* **Frontends.** AERO: `templates/` + `static/css/aero.css`. FlightBooking: `flightbooking-static/`, published under
+  `/flightbooking/**` (`FlightBooking.config.FlightBookingWebConfig`). The pages call `/api/**` on the same origin –
+  no CORS. An optional allowlist exists for static dev servers: `FLIGHTBOOKING_CORS_ORIGINS` (exact origins, never `*`).
+
+## Security
+
+Two ordered filter chains share the `users` table, the BCrypt encoder and the HTTP session – one sign-in at
+`/login` works for AERO pages, FlightBooking admin pages and the admin API.
+
+| Chain | Paths | Rules |
+|---|---|---|
+| 1 – API (`FlightBookingSecurityConfig`) | `/api/**` | **ADMIN:** `/api/admin/**`, `GET /api/bookings`, `GET /api/bookings/{id}`, `POST /api/bookings/{id}/cancel`, `GET /api/flights/{id}/manifest`. **Booking owner (manage token) or ADMIN:** PNR lookup, cancel by PNR, check-in. **Public:** flights, seat map, occupancy (no booking IDs), create booking, `POST /api/bookings/manage`. No credentials → **401**, wrong rights → **403** (JSON, no browser pop-up). Session cookie or HTTP Basic for staff. |
+| 2 – pages (`com.aero.config.SecurityConfig`) | everything else | Public: `/`, `/flights/**`, `/track/**`, `/login`, public FlightBooking pages. ADMIN: `/admin/**`, `/flightbooking/admin.html`, `/flightbooking/manifest.html`. Everything else needs sign-in; AERO check-in, cancel and the HTML/PDF boarding pass are limited to the **booking's owner or ADMIN** (someone else's PNR is answered like an unknown one). Form login, logout, CSRF on all forms. |
+
+### Passenger self-service (FlightBooking)
+
+1. **Manage booking:** `POST /api/bookings/manage {"pnr":"KM4R7T","lastName":"Kumar"}` – the last name of any
+   traveller in the booking. Unknown PNR and wrong name give the same 404, so PNRs cannot be confirmed by guessing.
+2. The response (and the response to creating a booking) carries a **manage token**, valid 30 minutes, signed
+   with HMAC-SHA256 and bound to that one booking. Send it as `X-Manage-Token` for PNR lookup, cancellation and
+   check-in. The web pages keep it in `sessionStorage` (this tab only), so a passenger who just booked can
+   manage the booking without re-entering anything.
+3. **Rate limits per client address:** 10 failed PNR/last-name checks per 15 minutes, 20 bookings per minute (429).
+4. Secret: `MANAGE_TOKEN_SECRET` (≥ 32 chars). Without it a random secret is generated per start (tokens end
+   with a restart). AERO PNRs are `AERO` + 6 characters from a 32-symbol alphabet (~1.07 billion combinations).
+
+Admin bootstrap: set `AERO_ADMIN_USERNAME` and `AERO_ADMIN_PASSWORD` (≥ 12 characters) and that ADMIN account is
+created/updated with a BCrypt hash at start-up. Nothing is logged.
+
+## FlightBooking API
+
+| Method | URL | Access | Description |
+|---|---|---|---|
+| GET | `/api/flights` | public | All flights |
+| GET | `/api/flights/search?source=&destination=&departureDate=YYYY-MM-DD` | public | Search |
+| GET | `/api/flights/{id}` | public | Flight details |
+| GET | `/api/flights/{id}/seats[?selected=A5]` | public | Seat map (WINDOW/MIDDLE/AISLE, AVAILABLE/BOOKED/SELECTED) |
+| POST | `/api/bookings` | public (rate-limited) | Create a booking – one seat or several (see below); returns a manage token |
+| POST | `/api/bookings/manage` | public (rate-limited) | PNR + last name → booking, flight, manage token |
+| GET | `/api/bookings/pnr/{pnr}` | token for this PNR / ADMIN | Booking, every passenger, flight |
+| POST | `/api/bookings/pnr/{pnr}/cancel` | token for this PNR / ADMIN | Cancel the whole booking, release every seat |
+| POST | `/api/checkin/{bookingId}` | token for this booking / ADMIN | Check in every passenger of the booking |
+| POST | `/api/checkin/{bookingId}/passengers/{passengerId}` | token for this booking / ADMIN | Check in one passenger |
+| GET | `/api/occupancy/{flightId}`, `/api/occupancy/check?flightId=&seatNumber=` | public | Occupied seats (no booking IDs) |
+| GET | `/api/flights/{id}/manifest` | ADMIN | Every confirmed passenger by seat, with PNR and check-in status |
+| GET | `/api/bookings`, `/api/bookings/{id}` | ADMIN | Bookings with contact details |
+| POST | `/api/bookings/{id}/cancel` | ADMIN | Cancel by booking ID |
+| GET | `/api/admin/dashboard`, `/api/admin/flights`, `/api/admin/bookings[?status=&limit=]` | ADMIN | Dashboard data |
+
+### Multiple seats in one booking
 
 ```json
-{ "passengerName": "Asha Rao", "email": "asha@example.com", "phone": "9876543210", "flightId": 6, "seatNumber": "A5" }
+{ "email": "asha@example.com", "phone": "9876543210", "flightId": 6,
+  "passengers": [ { "passengerName": "Asha Rao",  "seatNumber": "A5" },
+                  { "passengerName": "Ravi Rao",  "seatNumber": "B5" },
+                  { "passengerName": "Meera Rao", "seatNumber": "C5" } ] }
 ```
 
-## Business rules
+* 1–9 passengers, one seat each, one PNR, `totalFare = price × passengers`.
+* **All or nothing:** duplicate seats, an invalid passenger, too few seats left, or **any** already-occupied seat
+  rejects the whole request. Inserts run in one transaction with the flight row locked; the `uq_flight_seat`
+  constraint is the final guard, and any failure rolls everything back.
+* Cancelling releases every seat and restores `available_seats` by the number of seats, exactly once.
+* Check-in per passenger or for the whole booking; the booking becomes `CHECKED_IN` when every passenger is.
+* The original single-seat body `{ passengerName, email, phone, flightId, seatNumber }` still works (one passenger).
 
-* **Seat numbers** are column letter + row number (`A1`, `F30`). `14A` is accepted and stored as `A14`.
-  Each flight's cabin is defined by `flights.seat_layout` (`ABC-DEF` = 6 abreast, `AB-CD` = 4 abreast) and `total_seats`.
-* **Booking** is rejected for unknown flights, departed flights, full flights, seats outside the layout,
-  seats already taken, and invalid name / email / phone. The flight row is locked during booking and the
-  `uq_flight_seat` constraint guarantees a seat is never allocated twice.
-* **Cancellation**: only CONFIRMED bookings, only before departure. The seat is released and
-  `available_seats` is restored exactly once, in one transaction.
-* **Check-in**: only CONFIRMED bookings, once, from 48 hours until 1 hour before departure
-  (server time zone).
-* Demo flights `AI606` (departs 24 h after start-up), `AI707` (departed 2 h before start-up) and `AI808`
-  (departs 30 min after start-up) allow the time rules to be tried by hand.
+Business rules otherwise unchanged: seat numbers `A1`…`F30` (`14A` accepted), check-in from 48 h until 1 h before
+departure, no booking/cancellation after departure. Demo flights `AI606` (+24 h), `AI707` (departed), `AI808` (+30 min).
 
-## Security limitation – must be fixed before production
+## AERO booking for several passengers
 
-FlightBooking has **no authentication**: every `/api/**` endpoint, **including `/api/admin/**`**, is open to
-any caller (`FlightBooking.config.FlightBookingSecurityConfig` permits all requests). This matches the tested
-Phase 4 behaviour. **Secure `/api/admin/**` (e.g. Spring Security with an ADMIN role) before any production
-deployment.** Admin responses omit email and phone, but `GET /api/bookings` and the PNR lookup return them.
-AERO's login and roles (`com.aero.config.SecurityConfig`) apply only to the AERO application.
+On **Book Seat** select one seat per traveller (up to 9); a passenger card (name, age, meal, allergy info,
+special instructions, extra baggage) appears for each seat. All passengers share one PNR and contact email;
+each gets their own bag tag (`BG-{PNR}-01`, `-02`, …). If any seat is taken or any passenger is invalid, nothing
+is booked. Check-in, cancellation, My Trips, the HTML/PDF boarding pass (one PDF page per passenger) and QR
+verification cover every passenger of the booking.
+
+## Local data import (not committed)
+
+`application.properties` also loads `optional:file:./local-data/legacy-bookings.sql` after the seed data. The
+`local-data/` folder is git-ignored because it can hold real personal data (it is used to carry the bookings of
+the former separate FlightBooking app into the unified app). Tests never load it
+(`src/test/resources/config/application.properties`).
+
+## AERO boarding pass, QR code and gate verification
+
+* After check-in: **My Trips → Boarding Pass** (HTML with QR) and **PDF** (`/boarding-pass/{pnr}/pdf`, one page per passenger).
+* The QR code holds the check-in token (`AERO-BP-{PNR}-{8 chars}`).
+* **Admin → Verify boarding pass** (`/admin/verify`): upload a photo/screenshot of the QR code, scan with the
+  device camera (browsers with the BarcodeDetector API, e.g. Chrome on Android), or paste the code text.
+  Valid → `VERIFIED` (recorded with time and admin); repeated scan → `ALREADY_VERIFIED`; unknown/foreign code →
+  `INVALID`; cancelled booking or departed flight → `REJECTED`.
+
+## Production
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE = "prod"
+$env:DB_URL = "jdbc:h2:file:C:/aero-data/aero;MODE=PostgreSQL"   # required – startup fails without it
+$env:DB_USERNAME = "..."; $env:DB_PASSWORD = "..."
+$env:AERO_ADMIN_USERNAME = "ops-admin"; $env:AERO_ADMIN_PASSWORD = "<at least 12 characters>"
+$env:MANAGE_TOKEN_SECRET = "<at least 32 random characters>"
+# HTTPS: either a TLS-terminating reverse proxy (recommended) or the app itself:
+# $env:SSL_ENABLED = "true"; $env:SSL_KEYSTORE = "file:C:/certs/aero.p12"; $env:SSL_KEYSTORE_PASSWORD = "..."
+java -jar target\aero-flight-booking-1.0.0.jar
+```
+
+The `prod` profile (`application-prod.properties`): database only from environment variables, **no SQL scripts
+run** (`DB_INIT_MODE=never`), H2 console off, Thymeleaf cache on, no stack traces in errors, secure/HTTP-only/
+SameSite session cookies, proxy headers honoured, startup table dump logging off.
+
+> ⚠ The development scripts **drop and recreate all tables** and load demo data and demo accounts. Use
+> `DB_INIT_MODE=always` only for a brand-new empty database (e.g. staging). For an existing FlightBooking
+> database apply `flightbooking-sql/migrations/V2__multi_passenger_bookings.sql` (additive, re-runnable) after a backup.
+
+**Not yet production-ready** – see *Known limitations*.
+
+## Known limitations
+
+* Only H2 is configured and tested. Another database needs a driver dependency and script adaptation; a
+  migration tool (Flyway/Liquibase) is recommended before real production use.
+* HTTPS must be provided (reverse proxy or `SSL_ENABLED` with a real certificate); it is not tested here.
+* Rate limits and the default manage-token secret are per instance (in memory). With several instances set
+  `MANAGE_TOKEN_SECRET` and rate-limit at the proxy/gateway.
+* AERO PNRs created before this version keep the old 6-hex format.
+* There is no `/register` page in AERO (the original permitted the path but had no page).
+* Tests run on JDK 25 locally; Mockito inline mocking is not available there with Spring Boot 3.2.5, so fault
+  injection uses an H2 trigger instead.

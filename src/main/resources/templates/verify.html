@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Boarding Verification – AERO</title>
+    <link rel="stylesheet" th:href="@{/css/aero.css}">
+</head>
+<body>
+<nav class="aero-nav">
+    <a class="brand" th:href="@{/}">AERO<span>✈</span></a>
+    <div class="links"><a th:href="@{/}">Home</a><a th:href="@{/admin}">Admin</a><a th:href="@{/flightbooking/admin.html}">FlightBooking Admin</a></div>
+</nav>
+<div class="container" style="max-width:860px;">
+    <h2 style="margin-bottom:1rem;">Boarding Pass QR Verification</h2>
+
+    <div th:if="${result != null}" class="alert"
+         th:classappend="${result.valid()} ? 'alert-success' : 'alert-error'" role="status">
+        <strong th:text="${result.outcome()}">VERIFIED</strong> – <span th:text="${result.message()}">message</span>
+    </div>
+
+    <div class="card" th:if="${result != null and !result.details().isEmpty()}" style="margin-bottom:1.25rem;">
+        <h3 style="margin-bottom:.6rem;">Boarding pass details</h3>
+        <p><strong>PNR:</strong> <span th:text="${result.details()['pnr']}">PNR</span>
+           • <strong>Flight:</strong> <span th:text="${result.details()['flight']}">AERO101</span>
+           • <strong>Route:</strong> <span th:text="${result.details()['route']}">MAA → DEL</span></p>
+        <p><strong>Passenger(s):</strong> <span th:text="${result.details()['passengers']}">Name</span>
+           • <strong>Seat(s):</strong> <span th:text="${result.details()['seats']}">1A</span>
+           • <strong>Gate:</strong> <span th:text="${result.details()['gate']}">A04</span></p>
+        <p><strong>Departure:</strong> <span th:text="${result.details()['departure'] != null ? #temporals.format(result.details()['departure'], 'dd MMM yyyy HH:mm') : '—'}">time</span>
+           • <strong>Boarding:</strong> <span th:text="${result.details()['boardingTime'] != null ? #temporals.format(result.details()['boardingTime'], 'HH:mm') : '—'}">time</span>
+           • <strong>Booking status:</strong> <span th:text="${result.details()['bookingStatus']}">CHECKED_IN</span></p>
+    </div>
+
+    <div class="card" style="margin-bottom:1.25rem;">
+        <h3 style="margin-bottom:.4rem;">Scan a boarding pass</h3>
+        <p style="color:#64748b;font-size:.9rem;margin-bottom:1rem;">
+            Upload a photo or screenshot of the QR code, scan it with the device camera, or paste the code text.
+        </p>
+        <form th:action="@{/admin/verify}" method="post" enctype="multipart/form-data" id="verify-form" style="display:grid;gap:1rem;">
+            <div>
+                <label for="qrImage">QR code image</label>
+                <input type="file" id="qrImage" name="qrImage" accept="image/*" capture="environment">
+            </div>
+            <div>
+                <label for="token">…or QR code text</label>
+                <input type="text" id="token" name="token" placeholder="AERO-BP-AEROXXXXXX-XXXXXXXX"
+                       autocomplete="off" spellcheck="false" th:value="${scanned}">
+            </div>
+            <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
+                <button class="btn btn-primary" type="submit">Verify</button>
+                <button class="btn btn-outline" type="button" id="camera-btn" hidden>Scan with camera</button>
+            </div>
+            <video id="camera" playsinline muted hidden style="width:100%;max-width:420px;border-radius:12px;"></video>
+            <small id="camera-msg" style="color:#64748b;"></small>
+        </form>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-bottom:.6rem;">Recent verifications</h3>
+        <p th:if="${#lists.isEmpty(recent)}" style="color:#64748b;">No boarding passes verified yet.</p>
+        <table th:unless="${#lists.isEmpty(recent)}" style="width:100%;border-collapse:collapse;">
+            <thead><tr style="text-align:left;border-bottom:2px solid #e2e8f0;"><th>PNR</th><th>Flight</th><th>Verified at</th><th>By</th></tr></thead>
+            <tbody>
+            <tr th:each="v : ${recent}" style="border-bottom:1px solid #f1f5f9;">
+                <td style="padding:.5rem 0;" th:text="${v['PNR']}">PNR</td>
+                <td th:text="${v['FLIGHT_NUMBER']}">AERO101</td>
+                <td th:text="${v['VERIFIED_AT']}">time</td>
+                <td th:text="${v['VERIFIED_BY']}">admin</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+<script>
+    // Optional live camera scanning where the browser supports the BarcodeDetector API
+    // (e.g. Chrome on Android). Image upload and pasted text work everywhere.
+    (() => {
+        if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) return;
+        const btn = document.getElementById('camera-btn');
+        const video = document.getElementById('camera');
+        const msg = document.getElementById('camera-msg');
+        const token = document.getElementById('token');
+        btn.hidden = false;
+        btn.addEventListener('click', async () => {
+            let stream;
+            try {
+                const detector = new BarcodeDetector({ formats: ['qr_code'] });
+                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                video.srcObject = stream;
+                video.hidden = false;
+                await video.play();
+                msg.textContent = 'Point the camera at the boarding-pass QR code…';
+                const started = Date.now();
+                while (Date.now() - started < 30000) {
+                    const codes = await detector.detect(video);
+                    if (codes.length) {
+                        token.value = codes[0].rawValue;
+                        document.getElementById('qrImage').value = '';
+                        msg.textContent = 'QR code read – verifying…';
+                        document.getElementById('verify-form').submit();
+                        return;
+                    }
+                    await new Promise((r) => setTimeout(r, 250));
+                }
+                msg.textContent = 'No QR code found within 30 seconds. Try again or upload an image.';
+            } catch (e) {
+                msg.textContent = 'Camera unavailable: ' + e.message;
+            } finally {
+                stream?.getTracks().forEach((t) => t.stop());
+                video.hidden = true;
+            }
+        });
+    })();
+</script>
+</body>
+</html>
