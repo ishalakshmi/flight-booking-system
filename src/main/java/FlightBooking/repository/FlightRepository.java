@@ -30,6 +30,8 @@ public class FlightRepository {
         f.setAvailableSeats(rs.getInt("available_seats"));
         f.setPrice(rs.getBigDecimal("price"));
         f.setSeatLayout(rs.getString("seat_layout"));
+        f.setSourceCode(rs.getString("source_code"));
+        f.setDestinationCode(rs.getString("destination_code"));
         return f;
     };
 
@@ -49,19 +51,20 @@ public class FlightRepository {
 
     /**
      * Search by source, destination and departure date (date portion only).
-     * Any parameter that is null or blank is ignored.
+     * Any parameter that is null or blank is ignored. Source and destination
+     * accept a city name ("Delhi", "New Delhi") or an IATA code ("DEL"): a
+     * value that resolves to an airport matches the flight's airport code,
+     * and the stored city text always matches as before.
      */
     public List<Flight> search(String source, String destination, String departureDate) {
         StringBuilder sql = new StringBuilder("SELECT * FROM flights WHERE 1=1");
         List<Object> params = new java.util.ArrayList<>();
 
         if (source != null && !source.isBlank()) {
-            sql.append(" AND LOWER(source) = LOWER(?)");
-            params.add(source.trim());
+            appendPlace(sql, params, "source", source.trim());
         }
         if (destination != null && !destination.isBlank()) {
-            sql.append(" AND LOWER(destination) = LOWER(?)");
-            params.add(destination.trim());
+            appendPlace(sql, params, "destination", destination.trim());
         }
         if (departureDate != null && !departureDate.isBlank()) {
             sql.append(" AND CAST(departure_time AS DATE) = CAST(? AS DATE)");
@@ -69,6 +72,34 @@ public class FlightRepository {
         }
         sql.append(" ORDER BY departure_time");
         return jdbc.query(sql.toString(), rowMapper, params.toArray());
+    }
+
+    private void appendPlace(StringBuilder sql, List<Object> params, String column, String value) {
+        String code = resolveAirportCode(value);
+        if (code == null) {
+            sql.append(" AND LOWER(").append(column).append(") = LOWER(?)");
+            params.add(value);
+        } else {
+            sql.append(" AND (").append(column).append("_code = ? OR LOWER(").append(column).append(") = LOWER(?))");
+            params.add(code);
+            params.add(value);
+        }
+    }
+
+    /**
+     * IATA code for an airport code, a known city alias or an airport's city;
+     * null when the value matches no airport.
+     */
+    public String resolveAirportCode(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String v = value.trim();
+        List<String> codes = jdbc.queryForList("""
+                SELECT code FROM airports WHERE code = UPPER(?)
+                UNION ALL SELECT airport_code FROM airport_city_aliases WHERE alias = LOWER(?)
+                UNION ALL SELECT code FROM airports WHERE LOWER(city) = LOWER(?)""", String.class, v, v, v);
+        return codes.isEmpty() ? null : codes.get(0);
     }
 
     public int updateAvailableSeats(Long flightId, int delta) {

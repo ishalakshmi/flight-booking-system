@@ -60,7 +60,7 @@ class Phase4RegressionTests {
     private MockMvc mvc;
 
     @BeforeEach
-    void setUp() {
+    public void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).build();
     }
 
@@ -134,7 +134,10 @@ class Phase4RegressionTests {
         assertThat(count("SELECT COUNT(*) FROM bookings WHERE email IN " +
                 "('arun@gmail.com','priya@gmail.com','rahul@gmail.com','sneha@gmail.com','vijay@gmail.com')"))
                 .isEqualTo(5);
-        assertThat(count("SELECT COUNT(*) FROM bookings WHERE pnr IS NULL")).isZero();
+        // every confirmed / checked-in / cancelled booking has a PNR; only unpaid seat holds
+        // (PENDING_PAYMENT, EXPIRED) have none yet – the PNR is issued with the verified payment
+        assertThat(count("SELECT COUNT(*) FROM bookings WHERE pnr IS NULL " +
+                "AND booking_status NOT IN ('PENDING_PAYMENT', 'EXPIRED')")).isZero();
         assertThat(jdbc.queryForObject("SELECT pnr FROM bookings WHERE email = 'arun@gmail.com'", String.class))
                 .isEqualTo("KM4R7T");
     }
@@ -216,7 +219,7 @@ class Phase4RegressionTests {
             pnrs.add((String) book(flightId, seat, "Unique Pnr")[1]);
         }
         assertThat(pnrs).hasSize(15);
-        assertThat(count("SELECT COUNT(*) FROM bookings"))
+        assertThat(count("SELECT COUNT(*) FROM bookings WHERE pnr IS NOT NULL"))
                 .isEqualTo(count("SELECT COUNT(DISTINCT pnr) FROM bookings"));
     }
 

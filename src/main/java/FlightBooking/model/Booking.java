@@ -27,6 +27,19 @@ public class Booking {
     private BigDecimal totalFare;
     private List<Passenger> passengers;
     private String manageToken;
+    // Online checkout: owner account, seat-hold expiry and fare breakdown
+    private String userAccount;
+    private LocalDateTime holdExpiresAt;
+    private BigDecimal baseFare;
+    private BigDecimal mealTotal;
+    private BigDecimal taxTotal;
+    private BigDecimal feeTotal;
+    // V5 special fares: category chosen by the customer (request); the discount
+    // is computed and stored by the server (response only). baseFare is the
+    // original fare before the discount. Null on bookings made before V5.
+    private String fareCategory;
+    private BigDecimal discountPercent;
+    private BigDecimal discountAmount;
 
     public Booking() {}
 
@@ -98,4 +111,40 @@ public class Booking {
 
     /** Number of passengers (seats) in the booking; 0 when not loaded. */
     public int getPassengerCount() { return passengers == null ? 0 : passengers.size(); }
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public String getUserAccount() { return userAccount; }
+    public void setUserAccount(String userAccount) { this.userAccount = userAccount; }
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public LocalDateTime getHoldExpiresAt() { return holdExpiresAt; }
+    public void setHoldExpiresAt(LocalDateTime holdExpiresAt) { this.holdExpiresAt = holdExpiresAt; }
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public BigDecimal getBaseFare() { return baseFare; }
+    public void setBaseFare(BigDecimal baseFare) { this.baseFare = baseFare; }
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public BigDecimal getMealTotal() { return mealTotal; }
+    public void setMealTotal(BigDecimal mealTotal) { this.mealTotal = mealTotal; }
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public BigDecimal getTaxTotal() { return taxTotal; }
+    public void setTaxTotal(BigDecimal taxTotal) { this.taxTotal = taxTotal; }
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public BigDecimal getFeeTotal() { return feeTotal; }
+    public void setFeeTotal(BigDecimal feeTotal) { this.feeTotal = feeTotal; }
+
+    /** Request: REGULAR (default), STUDENT, ARMED_FORCES or SENIOR. Response: the category stored with the booking. */
+    public String getFareCategory() { return fareCategory; }
+    public void setFareCategory(String fareCategory) { this.fareCategory = fareCategory; }
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public BigDecimal getDiscountPercent() { return discountPercent; }
+    public void setDiscountPercent(BigDecimal discountPercent) { this.discountPercent = discountPercent; }
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public BigDecimal getDiscountAmount() { return discountAmount; }
+    public void setDiscountAmount(BigDecimal discountAmount) { this.discountAmount = discountAmount; }
 }

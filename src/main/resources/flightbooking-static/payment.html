@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Payment – FlightBooking</title>
+  <link rel="stylesheet" href="css/app.css">
+  <script src="/js/theme.js"></script>
+</head>
+<body data-page="payment">
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html">Flight<span>Booking</span></a>
+      <nav class="nav" aria-label="Main">
+        <a href="index.html" data-page="flights">Flights</a>
+        <a href="booking.html" data-page="booking">Manage booking</a>
+        <a href="my-trips.html" data-page="my-trips">My trips</a>
+        <a href="admin.html" data-page="admin" data-admin-only hidden>Admin</a>
+        <a href="admin-manage.html" data-page="admin-manage" data-admin-only hidden>Manage</a>
+        <a href="manifest.html" data-page="manifest" data-admin-only hidden>Manifest</a>
+        <a href="scanner.html" data-page="scanner" data-admin-only hidden>QR scanner</a>
+        <a href="/">AERO home</a>
+      </nav>
+      <span class="account" id="account" aria-live="polite"></span>
+    </div>
+  </header>
+
+  <main class="inner">
+    <ol class="steps" aria-label="Booking steps"><li class="done">1 · Seats</li><li class="done">2 · Passengers &amp; meals</li>
+      <li class="done">3 · Review</li><li aria-current="step">4 · Payment</li></ol>
+    <div class="page-title"><h1 id="pay-title">Payment</h1><span id="pay-status"></span></div>
+    <div id="alert" class="alert" hidden></div>
+    <div id="loading"><div class="loading" role="status"><span class="spinner" aria-hidden="true"></span>Loading payment…</div></div>
+    <div id="pay-content" hidden>
+      <div class="pay-grid">
+        <section class="card" aria-labelledby="sum-heading">
+          <h2 id="sum-heading">Booking summary</h2>
+          <div id="summary"></div>
+        </section>
+        <section class="card" aria-labelledby="method-heading" id="method-card">
+          <h2 id="method-heading">Pay</h2>
+          <p class="small">Amount to pay: <strong class="mono" id="amount" style="font-size:1.4rem"></strong></p>
+          <p class="small" id="hold-line">Seats held for <span class="countdown" id="countdown">--:--</span></p>
+          <div id="method"></div>
+          <div class="actions">
+            <button class="btn secondary small" type="button" id="cancel-btn">Cancel and release seats</button>
+          </div>
+        </section>
+      </div>
+    </div>
+    <section class="card" id="confirmation" hidden tabindex="-1" aria-labelledby="conf-heading">
+      <h2 id="conf-heading">Booking confirmed</h2>
+      <div class="pnr-box"><div class="small">Your PNR (booking reference)</div><div class="pnr" id="conf-pnr"></div></div>
+      <div id="conf-body"></div>
+      <div class="actions">
+        <a class="btn" id="manage-link" href="booking.html">Manage booking &amp; check-in</a>
+        <a class="btn secondary" href="my-trips.html">My trips</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">FlightBooking · part of the unified AERO + FlightBooking system · data from <span class="mono">/api</span> on this server</footer>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/payment.js"></script>
+</body>
+</html>

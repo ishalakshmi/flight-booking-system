@@ -8,7 +8,7 @@
 
     <title>Available Flights – AERO</title>
 
-    <link rel="stylesheet" th:href="@{/css/aero.css}">
+    <link rel="stylesheet" th:href="@{/css/aero.css}"><link rel="stylesheet" th:href="@{/css/theme.css}"><script th:src="@{/js/theme.js}"></script>
 
     <style>
         body {
@@ -354,188 +354,130 @@
             </strong>
         </div>
 
-    </div>
+        <div class="summary-item" th:if="${tripType == 'ROUND_TRIP'}">
+            <small>RETURN DATE</small>
+            <strong th:text="${returnDate != null && !#strings.isEmpty(returnDate) ? returnDate : '—'}">Date</strong>
+        </div>
 
-
-    <!-- FLIGHT RESULTS -->
-    <div class="flight-results"
-         th:if="${!#lists.isEmpty(flights)}">
-
-        <div class="flight-card" th:each="f : ${flights}">
-
-            <div class="flight-header">
-
-                <div>
-                    <div class="airline-name"
-                         th:text="${f.airline}">
-                        AERO Airlines
-                    </div>
-
-                    <div class="flight-number"
-                         th:text="${f.flightNumber}">
-                        AERO101
-                    </div>
-                </div>
-
-                <span class="badge badge-ok"
-                      th:text="${f.status}">
-                    ON_TIME
-                </span>
-
-            </div>
-
-
-            <!-- ROUTE -->
-            <div class="flight-route">
-
-                <div class="route-point">
-
-                    <strong th:text="${#temporals.format(f.departAt,'hh:mm a')}">
-                        08:30 AM
-                    </strong>
-
-                    <span th:text="${f.originCode}">
-                        MAA
-                    </span>
-
-                    <span th:text="${f.originCity}">
-                        Chennai
-                    </span>
-
-                </div>
-
-
-                <div class="route-middle">
-
-                    <span>Flight Journey</span>
-
-                    <div class="route-line">
-                        <span class="route-plane">✈</span>
-                    </div>
-
-                    <span th:text="${f.aircraftModel}">
-                        Aircraft
-                    </span>
-
-                </div>
-
-
-                <div class="route-point right">
-
-                    <strong th:text="${#temporals.format(f.arriveAt,'hh:mm a')}">
-                        11:15 AM
-                    </strong>
-
-                    <span th:text="${f.destinationCode}">
-                        DEL
-                    </span>
-
-                    <span th:text="${f.destinationCity}">
-                        Delhi
-                    </span>
-
-                </div>
-
-            </div>
-
-
-            <!-- FLIGHT INFORMATION -->
-            <div class="flight-info">
-
-                <div class="info-item">
-                    <small>GATE</small>
-                    <strong th:text="${f.gate != null ? f.gate : 'TBA'}">
-                        A1
-                    </strong>
-                </div>
-
-                <div class="info-item">
-                    <small>AIRCRAFT</small>
-                    <strong th:text="${f.aircraftModel}">
-                        A320neo
-                    </strong>
-                </div>
-
-                <div class="info-item">
-                    <small>BAGGAGE</small>
-                    <strong th:text="${f.baggageAllowance}">
-                        15 KG
-                    </strong>
-                </div>
-
-                <div class="info-item">
-                    <small>AVAILABLE SEATS</small>
-                    <strong th:text="${f.availableSeats()}">
-                        30
-                    </strong>
-                </div>
-
-                <div class="info-item">
-                    <small>DEPARTURE DATE</small>
-                    <strong th:text="${#temporals.format(f.departAt,'dd MMM yyyy')}">
-                        18 Dec 2026
-                    </strong>
-                </div>
-
-            </div>
-
-
-            <!-- FARE AND ACTIONS -->
-            <div class="flight-footer">
-
-                <div class="fare">
-                    <small>Starting fare / person</small>
-
-                    <strong>
-                        ₹<span th:text="${f.fare}">5400</span>
-                    </strong>
-                </div>
-
-                <div class="flight-actions">
-
-                    <a class="track-button"
-                       th:href="@{'/track/' + ${f.flightNumber}}">
-                        Track Flight
-                    </a>
-
-                    <a class="book-button"
-                       th:if="${f.availableSeats() > 0}"
-                       th:href="@{'/flights/' + ${f.id} + '/book'}">
-                        Book Now →
-                    </a>
-
-                    <span class="track-button"
-                          th:if="${f.availableSeats() <= 0}">
-                        Sold Out
-                    </span>
-
-                </div>
-
-            </div>
-
+        <div class="summary-item">
+            <small>FARE</small>
+            <strong th:each="c : ${fareCategories}" th:if="${c.code == fareCategory}"
+                    th:text="${c.discounted() ? c.label + ' (' + #numbers.formatDecimal(c.discountPercent, 1, 0) + '% off base fare)' : c.label}">
+                Regular
+            </strong>
         </div>
 
     </div>
 
 
-    <!-- NO FLIGHTS -->
-    <div class="empty-results"
-         th:if="${#lists.isEmpty(flights)}">
-
-        <h3>No Flights Found</h3>
-
-        <p>
-            Sorry! No flights match your selected route and date.
-            Try changing your departure date or destination.
-        </p>
-
-        <a th:href="@{/}" class="back-link">
-            Search Again →
-        </a>
-
+    <!-- VALIDATION ERRORS -->
+    <div class="empty-results" th:if="${!#lists.isEmpty(searchErrors)}" role="alert">
+        <h3>Please check your search</h3>
+        <p th:each="e : ${searchErrors}" th:text="${e}">Error</p>
+        <a th:href="@{/}" class="back-link">Modify Search →</a>
     </div>
 
+    <th:block th:if="${#lists.isEmpty(searchErrors)}">
+
+    <h3 th:if="${tripType == 'ROUND_TRIP'}" style="margin:1rem 0;color:#0f172a;">Outbound flights</h3>
+
+    <!-- FLIGHT RESULTS -->
+    <div class="flight-results" th:if="${!#lists.isEmpty(flights)}">
+        <th:block th:each="f : ${flights}">
+            <div th:replace="~{:: card(${f})}"></div>
+        </th:block>
+    </div>
+
+    <div class="empty-results" th:if="${#lists.isEmpty(flights)}">
+        <h3>No Flights Found</h3>
+        <p>
+            No upcoming flight in the database matches this route, date and number of travellers.
+            Try another date or leave the date empty to see every upcoming departure.
+        </p>
+        <a th:href="@{/}" class="back-link">Search Again →</a>
+    </div>
+
+    <th:block th:if="${tripType == 'ROUND_TRIP'}">
+        <h3 style="margin:2rem 0 1rem;color:#0f172a;">Return flights</h3>
+        <div class="flight-results" th:if="${!#lists.isEmpty(returnFlights)}">
+            <th:block th:each="f : ${returnFlights}">
+                <div th:replace="~{:: card(${f})}"></div>
+            </th:block>
+        </div>
+        <div class="empty-results" th:if="${#lists.isEmpty(returnFlights)}">
+            <h3>No Return Flights Found</h3>
+            <p>No upcoming return flight matches the return date. Each direction is booked separately.</p>
+        </div>
+    </th:block>
+
+    </th:block>
+
 </div>
+
+<th:block th:if="${false}">
+<div class="flight-card" th:fragment="card(f)">
+
+            <div class="flight-header">
+                <div>
+                    <div class="airline-name" th:text="${f.airline}">AERO Airlines</div>
+                    <div class="flight-number" th:text="${f.flightNumber}">AERO101</div>
+                </div>
+                <span class="badge badge-ok" th:text="${f.status}">ON_TIME</span>
+            </div>
+
+            <div class="flight-route">
+                <div class="route-point">
+                    <strong th:text="${#temporals.format(f.departAt,'hh:mm a')}">08:30 AM</strong>
+                    <span th:text="${f.originCode}">MAA</span>
+                    <span th:text="${f.originCity}">Chennai</span>
+                </div>
+                <div class="route-middle">
+                    <span>Flight Journey</span>
+                    <div class="route-line"><span class="route-plane">✈</span></div>
+                    <span th:text="${f.aircraftModel != null ? f.aircraftModel : 'Seat map at booking'}">Aircraft</span>
+                </div>
+                <div class="route-point right">
+                    <strong th:text="${#temporals.format(f.arriveAt,'hh:mm a')}">11:15 AM</strong>
+                    <span th:text="${f.destinationCode}">DEL</span>
+                    <span th:text="${f.destinationCity}">Delhi</span>
+                </div>
+            </div>
+
+            <div class="flight-info">
+                <div class="info-item" th:if="${f.gate != null}">
+                    <small>GATE</small><strong th:text="${f.gate}">A1</strong>
+                </div>
+                <div class="info-item" th:if="${f.aircraftModel != null}">
+                    <small>AIRCRAFT</small><strong th:text="${f.aircraftModel}">A320neo</strong>
+                </div>
+                <div class="info-item" th:if="${f.baggageAllowance != null}">
+                    <small>BAGGAGE</small><strong th:text="${f.baggageAllowance}">15 KG</strong>
+                </div>
+                <div class="info-item">
+                    <small>AVAILABLE SEATS</small><strong th:text="${f.availableSeats}">30</strong>
+                </div>
+                <div class="info-item">
+                    <small>DEPARTURE DATE</small><strong th:text="${#temporals.format(f.departAt,'dd MMM yyyy')}">18 Dec 2026</strong>
+                </div>
+                <div class="info-item">
+                    <small>BOOKING</small>
+                    <strong th:text="${f.catalogue == 'AERO' ? 'Instant confirmation' : 'Online payment'}">Online payment</strong>
+                </div>
+            </div>
+
+            <div class="flight-footer">
+                <div class="fare">
+                    <small>Base fare / person (before discount, taxes)</small>
+                    <strong>₹<span th:text="${f.fare}">5400</span></strong>
+                </div>
+                <div class="flight-actions">
+                    <a class="track-button" th:if="${f.trackUrl != null}" th:href="@{${f.trackUrl}}">Track Flight</a>
+                    <a class="book-button" th:href="@{${f.bookUrl}}">Book Now →</a>
+                </div>
+            </div>
+
+</div>
+</th:block>
 
 </body>
 </html>

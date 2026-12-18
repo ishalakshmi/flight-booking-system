@@ -31,7 +31,7 @@ class Phase6FrontendIntegrationTests {
     private MockMvc mvc;
 
     @BeforeEach
-    void setUp() {
+    public void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     }
 

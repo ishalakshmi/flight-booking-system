@@ -8,7 +8,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AERO – Smart Flight Booking System</title>
 
-    <link rel="stylesheet" th:href="@{/css/aero.css}">
+    <link rel="stylesheet" th:href="@{/css/aero.css}"><link rel="stylesheet" th:href="@{/css/theme.css}"><script th:src="@{/js/theme.js}"></script>
 
     <style>
         /* NAVIGATION */
@@ -213,6 +213,40 @@
             display: block;
             margin-bottom: 4px;
             font-size: 13px;
+        }
+
+        .fare-option:focus-within {
+            outline: 2px solid #0284c7;
+            outline-offset: 2px;
+        }
+
+        .visually-hidden-radio {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .fare-note {
+            display: block;
+            margin-top: 8px;
+            color: #64748b;
+            font-size: 11px;
+        }
+
+        .search-error {
+            margin-top: 12px;
+            color: #b91c1c;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .quick-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.6rem;
+            margin: 0 0 2rem;
         }
 
         .search-submit {
@@ -577,36 +611,23 @@
 
             <div class="search-field">
                 <label for="origin">FROM</label>
-                <input type="text"
-                       id="origin"
-                       name="origin"
-                       placeholder="City or airport code"
-                       list="airportSuggestions"
-                       required>
-                <small>Departure city / airport</small>
+                <select id="origin" name="origin" required>
+                    <option value="">Select departure airport</option>
+                    <option th:each="a : ${airports}" th:value="${a.code}"
+                            th:text="${a.label()}" th:title="${a.name}">MAA – Chennai</option>
+                </select>
+                <small>Departure airport</small>
             </div>
 
             <div class="search-field">
                 <label for="destination">TO</label>
-                <input type="text"
-                       id="destination"
-                       name="destination"
-                       placeholder="City or airport code"
-                       list="airportSuggestions"
-                       required>
-                <small>Destination city / airport</small>
+                <select id="destination" name="destination" required>
+                    <option value="">Select arrival airport</option>
+                    <option th:each="a : ${airports}" th:value="${a.code}"
+                            th:text="${a.label()}" th:title="${a.name}">DEL – New Delhi</option>
+                </select>
+                <small id="routeHint">Arrival airport</small>
             </div>
-
-            <datalist id="airportSuggestions">
-                <option value="MAA">
-                <option value="DEL">
-                <option value="BOM">
-                <option value="BLR">
-                <option value="HYD">
-                <option value="COK">
-                <option value="GOI">
-                <option value="CCU">
-            </datalist>
 
             <div class="search-field">
                 <label for="departureDate">DEPARTURE</label>
@@ -664,29 +685,21 @@
                     Select a special fare
                 </div>
 
-                <div class="special-fares">
+                <div class="special-fares" role="radiogroup" aria-label="Special fare">
 
-                    <div class="fare-option selected" data-fare="REGULAR">
-                        <strong>Regular</strong>
-                        Regular fares
-                    </div>
-
-                    <div class="fare-option" data-fare="STUDENT">
-                        <strong>Student</strong>
-                        Extra discounts
-                    </div>
-
-                    <div class="fare-option" data-fare="ARMED_FORCES">
-                        <strong>Armed Forces</strong>
-                        Special discounts
-                    </div>
-
-                    <div class="fare-option" data-fare="SENIOR">
-                        <strong>Senior Citizen</strong>
-                        Special discounts
-                    </div>
+                    <label class="fare-option" th:each="c, st : ${fareCategories}"
+                           th:classappend="${st.first} ? 'selected'">
+                        <input type="radio" name="fareCategory" class="visually-hidden-radio"
+                               th:value="${c.code}" th:checked="${st.first}">
+                        <strong th:text="${c.label}">Regular</strong>
+                        <span th:text="${c.discounted() ? #numbers.formatDecimal(c.discountPercent, 1, 0) + '% off base fare' : 'Standard fare'}">Standard fare</span>
+                    </label>
 
                 </div>
+                <small class="fare-note">
+                    Special-fare discounts apply to the base ticket fare only; taxes, meals and fees are not discounted.
+                    Eligibility ID is checked at the airport.
+                </small>
             </div>
 
             <button type="submit" class="search-submit">
@@ -694,6 +707,8 @@
             </button>
 
         </div>
+
+        <p class="search-error" id="searchError" role="alert" hidden></p>
 
     </form>
 
@@ -703,7 +718,7 @@
 <!-- HERO SECTION -->
 <section class="hero">
 
-    <div class="flight-group top-flight">
+    <div class="flight-group top-flight" aria-hidden="true">
 
         <span class="flight-word-trail">
             INOVATE SOLUTION TECHNOLOGY
@@ -723,7 +738,7 @@
         &amp; digital boarding passes.
     </p>
 
-    <div class="flight-group bottom-flight">
+    <div class="flight-group bottom-flight" aria-hidden="true">
 
         <span class="plane-icon">✈</span>
 
@@ -741,9 +756,19 @@
 <!-- MAIN CONTENT -->
 <div class="container">
 
+    <!-- QUICK ACCESS -->
+    <nav class="quick-links" aria-label="Manage your trips">
+        <a class="btn btn-outline" th:href="@{/my-trips}">My Trips (AERO)</a>
+        <a class="btn btn-outline" th:href="@{/flightbooking/my-trips.html}">My Trips (online bookings)</a>
+        <a class="btn btn-outline" th:href="@{/flightbooking/booking.html}">Find booking by PNR / Check-in</a>
+    </nav>
+
     <h2 style="margin-bottom:1rem;color:var(--navy);">
-        Upcoming AERO Flights
+        Upcoming Flights
     </h2>
+    <p style="color:#64748b;margin:-0.5rem 0 1rem;font-size:0.9rem;">
+        Next scheduled departures from the flight database. Departed flights are not shown.
+    </p>
 
     <div class="grid">
 
@@ -774,8 +799,13 @@
             </p>
 
             <p style="color:#64748b;font-size:0.9rem;"
-               th:text="${f.aircraftModel + ' • ' + f.aircraftReg}">
-                A320neo
+               th:text="${f.originCity + ' → ' + f.destinationCity + ' • ' + #temporals.format(f.departAt, 'dd MMM yyyy, hh:mm a')}">
+                Chennai → New Delhi
+            </p>
+
+            <p style="color:#64748b;font-size:0.85rem;"
+               th:text="${f.aircraftModel != null ? f.airline + ' • ' + f.aircraftModel : f.airline}">
+                AERO Airlines
             </p>
 
             <p style="margin:0.5rem 0;">
@@ -783,18 +813,19 @@
                 ₹<span th:text="${f.fare}">5400</span>
                 |
                 <strong>Seats left:</strong>
-                <span th:text="${f.availableSeats()}">30</span>
+                <span th:text="${f.availableSeats}">30</span>
             </p>
 
             <div style="display:flex;gap:0.5rem;margin-top:0.8rem;">
 
                 <a class="btn btn-primary"
-                   th:href="@{'/flights/' + ${f.id} + '/book'}">
+                   th:href="@{${f.bookUrl}}">
                     Book Seat
                 </a>
 
                 <a class="btn btn-outline"
-                   th:href="@{'/track/' + ${f.flightNumber}}">
+                   th:if="${f.trackUrl != null}"
+                   th:href="@{${f.trackUrl}}">
                     Track
                 </a>
 
@@ -804,11 +835,18 @@
 
     </div>
 
+    <p th:if="${#lists.isEmpty(flights)}" style="color:#64748b;">
+        No upcoming flights are scheduled at the moment.
+    </p>
+
 
     <!-- IN-FLIGHT DINING -->
     <h2 style="margin:2.5rem 0 1rem;color:var(--navy);">
         In-Flight Dining Preview
     </h2>
+    <p style="color:#64748b;margin:-0.5rem 0 1rem;font-size:0.9rem;">
+        Meals are chosen for each passenger while booking a seat (AERO menu shown here).
+    </p>
 
     <div class="grid">
 
@@ -934,20 +972,57 @@ document.addEventListener("DOMContentLoaded", function () {
 
     });
 
-    // Special fare selection UI.
-    document.querySelectorAll(".fare-option").forEach(function (option) {
+    // Special fare: real radio buttons (submitted as fareCategory); highlight the checked one.
+    document.querySelectorAll(".fare-option input[type=radio]").forEach(function (radio) {
 
-        option.addEventListener("click", function () {
+        radio.addEventListener("change", function () {
 
             document.querySelectorAll(".fare-option").forEach(function (item) {
-                item.classList.remove("selected");
+                item.classList.toggle("selected", item.contains(item.querySelector("input:checked")));
             });
-
-            option.classList.add("selected");
 
         });
 
     });
+
+    // FROM and TO use the same airport list; the same airport cannot be both.
+    const origin = document.getElementById("origin");
+    const destination = document.getElementById("destination");
+    const searchError = document.getElementById("searchError");
+    const form = document.getElementById("flightSearchForm");
+
+    function syncAirports() {
+
+        Array.from(destination.options).forEach(function (o) {
+            o.disabled = o.value !== "" && o.value === origin.value;
+        });
+        Array.from(origin.options).forEach(function (o) {
+            o.disabled = o.value !== "" && o.value === destination.value;
+        });
+
+        const same = origin.value !== "" && origin.value === destination.value;
+        destination.setCustomValidity(same ? "Departure and arrival airports must be different." : "");
+        searchError.hidden = !same;
+        searchError.textContent = same ? "Departure and arrival airports must be different." : "";
+
+    }
+
+    origin.addEventListener("change", syncAirports);
+    destination.addEventListener("change", syncAirports);
+
+    form.addEventListener("submit", function (e) {
+
+        syncAirports();
+
+        if (roundTrip.checked && returnDate.value && returnDate.value < departureDate.value) {
+            e.preventDefault();
+            searchError.hidden = false;
+            searchError.textContent = "Return date cannot be before departure date.";
+        }
+
+    });
+
+    syncAirports();
 
     updateTripType();
 

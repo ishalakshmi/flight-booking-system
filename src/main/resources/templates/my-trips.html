@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head><meta charset="UTF-8"><title>My Trips – AERO</title><link rel="stylesheet" th:href="@{/css/aero.css}"></head>
+<head><meta charset="UTF-8"><title>My Trips – AERO</title><link rel="stylesheet" th:href="@{/css/aero.css}"><link rel="stylesheet" th:href="@{/css/theme.css}"><script th:src="@{/js/theme.js}"></script></head>
 <body>
 <nav class="aero-nav">
     <a class="brand" th:href="@{/}">AERO<span>✈</span></a>
@@ -25,6 +25,9 @@
             <p><strong>Bag Tag:</strong> <span th:text="${b.bagTags}">BG-AERO</span></p>
             <p><strong>Baggage:</strong> <span th:text="${b.baggageSummary}">7 kg cabin / 25 kg checked</span></p>
             <p><strong>Total:</strong> ₹<span th:text="${b.totalAmount}">5400</span></p>
+            <p th:if="${b.fareCategory != null and b.fareCategory != 'REGULAR'}"><strong>Fare:</strong>
+               <span th:text="${b.fareCategory == 'ARMED_FORCES' ? 'Armed Forces' : (b.fareCategory == 'SENIOR' ? 'Senior Citizen' : (b.fareCategory == 'STUDENT' ? 'Student' : b.fareCategory))}">Student</span>
+               (discount ₹<span th:text="${b.discountAmount}">540</span> on the base fare)</p>
             <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.9rem;">
                 <form th:if="${b.status == 'CONFIRMED'}" th:action="@{'/bookings/' + ${b.pnr} + '/checkin'}" method="post">
                     <button class="btn btn-primary" type="submit">Check In</button>

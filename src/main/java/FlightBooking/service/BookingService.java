@@ -12,7 +12,6 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
@@ -34,6 +33,8 @@ public class BookingService {
 
     public static final String STATUS_CONFIRMED = "CONFIRMED";
     public static final String STATUS_CANCELLED = "CANCELLED";
+    public static final String STATUS_PENDING_PAYMENT = "PENDING_PAYMENT";
+    public static final String STATUS_EXPIRED = "EXPIRED";
     public static final String CHECKIN_NOT_CHECKED_IN = "NOT_CHECKED_IN";
     public static final String CHECKIN_CHECKED_IN = "CHECKED_IN";
 
@@ -55,16 +56,19 @@ public class BookingService {
     private final FlightRepository flightRepository;
     private final OccupancyRepository occupancyRepository;
     private final Clock clock;
+    private final PricingService pricing;
     private final SecureRandom random = new SecureRandom();
 
     public BookingService(BookingRepository bookingRepository,
                           FlightRepository flightRepository,
                           OccupancyRepository occupancyRepository,
-                          Clock clock) {
+                          Clock clock,
+                          PricingService pricing) {
         this.bookingRepository = bookingRepository;
         this.flightRepository = flightRepository;
         this.occupancyRepository = occupancyRepository;
         this.clock = clock;
+        this.pricing = pricing;
     }
 
     public List<Booking> getAllBookings() {
@@ -131,6 +135,17 @@ public class BookingService {
      */
     @Transactional
     public Booking createBooking(Booking request) {
+        return createBooking(request, null, null);
+    }
+
+    /**
+     * @param userAccount signed-in owner of the booking (null for staff / API bookings)
+     * @param holdFor     null: CONFIRMED immediately (staff booking, paid offline);
+     *                    otherwise PENDING_PAYMENT – the seats are held for this long
+     *                    and released automatically unless the payment is verified
+     */
+    @Transactional
+    public Booking createBooking(Booking request, String userAccount, Duration holdFor) {
         if (request == null) {
             throw new IllegalArgumentException("Request body is required.");
         }
@@ -180,7 +195,16 @@ public class BookingService {
             throw seatsTaken(taken, flight);
         }
 
-        // ── 6. Persist booking, passengers, occupancy and seat count ──────────
+        // ── 6. Price (server side: meals, fare-category discount, taxes) ──────
+        // Only the category code comes from the client; the percentage, the
+        // discount and the total are computed here.
+        PricingService.Quote quote = pricing.quote(flight.getPrice(),
+                travellers.stream().map(Passenger::getMealPreference).toList(), request.getFareCategory());
+        for (Passenger p : travellers) {
+            p.setMealPrice(pricing.mealPrice(p.getMealPreference()));
+        }
+
+        // ── 7. Persist booking, passengers, occupancy and seat count ──────────
         Passenger lead = travellers.get(0);
         Booking toSave = new Booking();
         toSave.setPassengerName(lead.getPassengerName());
@@ -188,12 +212,22 @@ public class BookingService {
         toSave.setPhone(normalizePhone(request.getPhone()));
         toSave.setFlightId(flight.getFlightId());
         toSave.setSeatNumber(lead.getSeatNumber());
-        toSave.setBookingStatus(STATUS_CONFIRMED);
+        toSave.setBookingStatus(holdFor == null ? STATUS_CONFIRMED : STATUS_PENDING_PAYMENT);
+        toSave.setHoldExpiresAt(holdFor == null ? null : now.plus(holdFor));
+        toSave.setUserAccount(userAccount);
         toSave.setBookingTime(now);
         toSave.setCheckinStatus(CHECKIN_NOT_CHECKED_IN);
-        toSave.setPnr(generateUniquePnr());
-        toSave.setTotalFare(flight.getPrice() == null ? null
-                : flight.getPrice().multiply(BigDecimal.valueOf(seatsRequested)));
+        // The PNR is issued when the booking is confirmed: now for staff bookings,
+        // after the verified payment for website holds (see confirmHeldBooking).
+        toSave.setPnr(holdFor == null ? generateUniquePnr() : null);
+        toSave.setBaseFare(quote.baseFare());
+        toSave.setMealTotal(quote.mealTotal());
+        toSave.setTaxTotal(quote.taxTotal());
+        toSave.setFeeTotal(quote.feeTotal());
+        toSave.setTotalFare(quote.total());
+        toSave.setFareCategory(quote.fareCategory());
+        toSave.setDiscountPercent(quote.discountPercent());
+        toSave.setDiscountAmount(quote.discountAmount());
 
         Long newBookingId = bookingRepository.save(toSave);
 
@@ -289,6 +323,7 @@ public class BookingService {
         LocalDateTime now = requireCheckinOpen(booking);
 
         bookingRepository.markAllPassengersCheckedIn(bookingId, now);
+        booking.getPassengers().forEach(p -> bookingRepository.issueBoardingToken(p.getPassengerId(), newBoardingToken()));
         if (bookingRepository.markCheckedIn(bookingId, now) != 1) {
             throw new IllegalStateException(
                     "Passenger has already checked in for booking ID: " + bookingId);
@@ -316,7 +351,9 @@ public class BookingService {
         }
         LocalDateTime now = requireCheckinOpen(booking);
 
-        if (bookingRepository.markPassengerCheckedIn(passengerId, now) != 1) {
+        if (bookingRepository.markPassengerCheckedIn(passengerId, now) == 1) {
+            bookingRepository.issueBoardingToken(passengerId, newBoardingToken());
+        } else {
             throw new IllegalStateException(
                     "Passenger " + passenger.getPassengerName() + " has already checked in.");
         }
@@ -324,6 +361,72 @@ public class BookingService {
             bookingRepository.markCheckedIn(bookingId, now);
         }
         return getBookingById(bookingId);
+    }
+
+    // ── Online checkout: seat holds ──────────────────────────────────────────
+
+    /**
+     * Turns a seat hold into a confirmed booking (called only after a payment
+     * was verified). Returns false when the booking is no longer on hold
+     * (already confirmed, expired or cancelled) – the caller decides.
+     */
+    @Transactional
+    public boolean confirmHeldBooking(Long bookingId) {
+        // the unique constraint uq_booking_pnr is the final guard against a collision
+        return bookingRepository.markConfirmedFromPending(bookingId, generateUniquePnr()) == 1;
+    }
+
+    /**
+     * Releases a seat hold (payment window passed, payment failed for good, or
+     * the passenger abandoned checkout): EXPIRED, seats freed, seat count restored.
+     * Returns false if the booking was not on hold any more.
+     */
+    @Transactional
+    public boolean releaseHold(Long bookingId) {
+        Booking booking = getBookingById(bookingId);
+        if (!STATUS_PENDING_PAYMENT.equals(booking.getBookingStatus())) {
+            return false;
+        }
+        Flight flight = flightRepository.findByIdForUpdate(booking.getFlightId())
+                .orElseThrow(() -> new IllegalStateException("Flight not found for booking " + booking.getBookingId()));
+        if (bookingRepository.markExpiredFromPending(bookingId) != 1) {
+            return false;   // confirmed or released by a concurrent request
+        }
+        int released = occupancyRepository.deleteByBookingId(bookingId);
+        if (released > 0 && flightRepository.incrementAvailableSeats(flight.getFlightId(), released) != 1) {
+            throw new IllegalStateException("Seat count for flight " + flight.getFlightNumber()
+                    + " is inconsistent; hold release rolled back.");
+        }
+        return true;
+    }
+
+    public List<Long> findExpiredHolds() {
+        return bookingRepository.findExpiredHolds(now());
+    }
+
+    public List<Booking> getBookingsOf(String username) {
+        Map<Long, List<Passenger>> passengers = bookingRepository.findAllPassengersGroupedByBooking();
+        List<Booking> bookings = bookingRepository.findByUserAccount(username);
+        bookings.forEach(b -> b.setPassengers(passengers.getOrDefault(b.getBookingId(), List.of())));
+        return bookings;
+    }
+
+    private Passenger withMeal(Passenger p, String meal, String prefix) {
+        String code = PricingService.normalizeMeal(meal);
+        if (pricing.mealPrice(code) == null) {
+            throw new IllegalArgumentException(prefix + "Meal option '" + code + "' is not available.");
+        }
+        p.setMealPreference(code);
+        return p;
+    }
+
+    private static final String TOKEN_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    /** Unique, unguessable boarding-pass QR content (120 bits). */
+    private String newBoardingToken() {
+        StringBuilder sb = new StringBuilder("FBP-");
+        for (int i = 0; i < 24; i++) sb.append(TOKEN_ALPHABET.charAt(random.nextInt(TOKEN_ALPHABET.length())));
+        return sb.toString();
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────
@@ -335,13 +438,12 @@ public class BookingService {
      */
     private List<Passenger> validateRequest(Booking request) {
         List<Passenger> requested = request.getPassengers();
-        boolean multi = requested != null;
 
-        if (!multi) {
+        if (requested == null) {   // single-seat request
             String name = validName(request.getPassengerName(), "");
             validateContact(request);
             String seat = validSeat(request.getSeatNumber(), "");
-            return List.of(new Passenger(name, seat));
+            return List.of(withMeal(new Passenger(name, seat), null, ""));
         }
 
         if (request.getPassengerName() != null || request.getSeatNumber() != null) {
@@ -370,7 +472,7 @@ public class BookingService {
                 throw new IllegalArgumentException(
                         "Seat " + seat + " is selected more than once. Each passenger needs a different seat.");
             }
-            travellers.add(new Passenger(name, seat));
+            travellers.add(withMeal(new Passenger(name, seat), p.getMealPreference(), prefix));
         }
         return travellers;
     }

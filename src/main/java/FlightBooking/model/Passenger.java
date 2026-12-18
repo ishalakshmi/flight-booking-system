@@ -18,6 +18,10 @@ public class Passenger {
     private SeatType seatType;          // response only
     private String checkinStatus;
     private LocalDateTime checkinTime;
+    private String mealPreference;      // NONE / VEG / NON_VEG
+    private java.math.BigDecimal mealPrice;
+    private String boardingToken;       // QR content, never sent to clients
+    private LocalDateTime boardedAt;
 
     public Passenger() {}
 
@@ -49,4 +53,23 @@ public class Passenger {
 
     public LocalDateTime getCheckinTime() { return checkinTime; }
     public void setCheckinTime(LocalDateTime checkinTime) { this.checkinTime = checkinTime; }
+
+    public String getMealPreference() { return mealPreference; }
+    public void setMealPreference(String mealPreference) { this.mealPreference = mealPreference; }
+
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    public java.math.BigDecimal getMealPrice() { return mealPrice; }
+    public void setMealPrice(java.math.BigDecimal mealPrice) { this.mealPrice = mealPrice; }
+
+    /** The boarding QR content is a credential: only rendered server-side into QR images / PDFs. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public String getBoardingToken() { return boardingToken; }
+    public void setBoardingToken(String boardingToken) { this.boardingToken = boardingToken; }
+
+    /** True once a boarding pass (QR) has been issued, i.e. after check-in. */
+    public boolean isBoardingPassIssued() { return boardingToken != null; }
+
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    public LocalDateTime getBoardedAt() { return boardedAt; }
+    public void setBoardedAt(LocalDateTime boardedAt) { this.boardedAt = boardedAt; }
 }

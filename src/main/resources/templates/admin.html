@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head><meta charset="UTF-8"><title>Admin Dashboard – AERO</title><link rel="stylesheet" th:href="@{/css/aero.css}"></head>
+<head><meta charset="UTF-8"><title>Admin Dashboard – AERO</title><link rel="stylesheet" th:href="@{/css/aero.css}"><link rel="stylesheet" th:href="@{/css/theme.css}"><script th:src="@{/js/theme.js}"></script></head>
 <body>
 <nav class="aero-nav"><a class="brand" th:href="@{/}">AERO<span>✈</span></a><div class="links"><a th:href="@{/}">Home</a><a th:href="@{/flights/search}">Flights</a><a th:href="@{/admin/verify}">Verify Boarding</a><a th:href="@{/flightbooking/admin.html}">FlightBooking Admin</a></div></nav>
 <div class="container">
@@ -8,6 +8,8 @@
     <div class="card" style="margin-bottom:1.5rem;display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;">
         <strong style="margin-right:.5rem;">Operations:</strong>
         <a class="btn btn-primary" th:href="@{/admin/verify}">Verify boarding pass (QR)</a>
+        <a class="btn btn-outline" th:href="@{/flightbooking/scanner.html}">Camera QR scanner</a>
+        <a class="btn btn-outline" th:href="@{/flightbooking/admin-manage.html}">Payments, flights &amp; passengers</a>
         <a class="btn btn-outline" th:href="@{/flightbooking/admin.html}">FlightBooking dashboard</a>
         <a class="btn btn-outline" th:href="@{/flightbooking/manifest.html}">Passenger manifest</a>
     </div>

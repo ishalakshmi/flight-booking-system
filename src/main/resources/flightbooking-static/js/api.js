@@ -80,6 +80,17 @@ async function apiRequest(path, { method = 'GET', body, signal, headers = {} } =
 
 const enc = encodeURIComponent;
 
+/** Binary download (QR images, PDFs) with the same credentials as apiRequest. */
+async function apiBlob(path, { headers = {} } = {}) {
+  const r = await fetch(FB_API_BASE + path, { headers, credentials: 'same-origin' });
+  if (!r.ok) {
+    const data = await r.json().catch(() => null);
+    throw new ApiError(r.status, data?.message || `Download failed (${r.status}).`, data);
+  }
+  return r.blob();
+}
+const json = (method, body) => ({ method, body });
+
 const Api = {
   // flights
   getFlights: () => apiRequest('/api/flights'),
@@ -114,8 +125,39 @@ const Api = {
   checkInPassenger: (bookingId, passengerId, pnr) =>
     apiRequest(`/api/checkin/${enc(bookingId)}/passengers/${enc(passengerId)}`, { method: 'POST', headers: tokenHeader(pnr) }),
 
+  // account, pricing, checkout and payment
+  me: () => apiRequest('/api/me'),
+  pricing: () => apiRequest('/api/pricing'),
+  quote: (flightId, meals, fareCategory) => apiRequest('/api/checkout/quote', json('POST', { flightId: Number(flightId), meals, fareCategory: fareCategory || 'REGULAR' })),
+  checkout: (payload) => apiRequest('/api/checkout', json('POST', payload)),
+  payAgain: (bookingId) => apiRequest(`/api/checkout/bookings/${enc(bookingId)}/pay`, { method: 'POST' }),
+  payment: (ref) => apiRequest(`/api/payments/${enc(ref)}`),
+  simulatePayment: (ref, outcome) => apiRequest(`/api/payments/${enc(ref)}/simulate`, json('POST', { outcome })),
+  submitUtr: (ref, utr) => apiRequest(`/api/payments/${enc(ref)}/utr`, json('POST', { utr })),
+  cancelPayment: (ref) => apiRequest(`/api/payments/${enc(ref)}/cancel`, { method: 'POST' }),
+  razorpayVerify: (resp) => apiRequest('/api/payments/razorpay/verify', json('POST', resp)),
+  myBookings: () => apiRequest('/api/my/bookings'),
+  boardingQr: (pnr, passengerId) => apiBlob(`/api/bookings/pnr/${enc(pnr)}/passengers/${enc(passengerId)}/qr.png`, { headers: tokenHeader(pnr) }),
+  boardingPassengerPdf: (pnr, passengerId) =>
+    apiBlob(`/api/bookings/pnr/${enc(pnr)}/passengers/${enc(passengerId)}/boarding-pass.pdf`, { headers: tokenHeader(pnr) }),
+  boardingPdf: (pnr) => apiBlob(`/api/bookings/pnr/${enc(pnr)}/boarding-pass.pdf`, { headers: tokenHeader(pnr) }),
+
   // admin
   getDashboard: () => apiRequest('/api/admin/dashboard'),
+  adminPaymentConfig: () => apiRequest('/api/admin/payments/config'),
+  adminRazorpayCheck: () => apiRequest('/api/admin/payments/razorpay/check', { method: 'POST' }),
+  adminPayments: (status) => apiRequest('/api/admin/payments' + (status ? `?status=${enc(status)}` : '')),
+  adminVerifyPayment: (ref, approve, note) => apiRequest(`/api/admin/payments/${enc(ref)}/verify`, json('POST', { approve, note })),
+  adminCreateFlight: (f) => apiRequest('/api/admin/flights', json('POST', f)),
+  adminUpdateFlight: (id, f) => apiRequest(`/api/admin/flights/${enc(id)}`, json('PUT', f)),
+  adminFlightStats: () => apiRequest('/api/admin/flights'),
+  adminSeats: (id) => apiRequest(`/api/admin/flights/${enc(id)}/seats`),
+  adminPassengers: (q) => apiRequest(`/api/admin/passengers?q=${enc(q || '')}`),
+  adminUpdateMeal: (code, m) => apiRequest(`/api/admin/meals/${enc(code)}`, json('PUT', m)),
+  adminAudit: () => apiRequest('/api/admin/database/audit'),
+  scanCode: (code) => apiRequest('/api/admin/boarding/scan', json('POST', { code })),
+  scanImage: (image) => apiRequest('/api/admin/boarding/scan-image', json('POST', { image })),
+  lookupPnr: (pnr) => apiRequest(`/api/admin/boarding/lookup?pnr=${enc(pnr)}`),
   getAdminBookings: ({ status, limit }) => {
     const q = new URLSearchParams();
     if (status) q.set('status', status);

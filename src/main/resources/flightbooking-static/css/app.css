@@ -1,5 +1,8 @@
 /* FlightBooking web frontend – served by the unified application under /flightbooking/ */
 
+/* the hidden attribute always wins over component display rules (e.g. .grid-2, .card) */
+[hidden] { display: none !important; }
+
 :root {
   color-scheme: light;
   --bg: #f4f6fa;
@@ -46,6 +49,8 @@ p { margin: 0 0 .75rem; }
 .nav a { color: #dce7fb; text-decoration: none; padding: .45rem .75rem; border-radius: 6px; }
 .nav a:hover { background: rgb(255 255 255 / 10%); }
 .nav a[aria-current="page"] { background: rgb(255 255 255 / 18%); color: #fff; }
+/* keep the header on one line on laptop widths, even with the extra admin links */
+@media (max-width: 1440px) { .site-header .inner { gap: .6rem; } .nav { gap: 0; } .nav a { padding: .45rem .55rem; font-size: .95rem; } }
 .inner { max-width: 1180px; margin: 0 auto; padding: 0 1rem; }
 main.inner { padding-block: 1.5rem 3rem; }
 .site-footer { color: var(--text-2); font-size: .8rem; text-align: center; padding: 1rem; }
@@ -216,3 +221,64 @@ dl.details dd { margin: 0; font-weight: 600; }
 .passenger-list { margin: 0; padding-left: 1.1rem; }
 .passenger-list li { margin: .2rem 0; }
 .pax-table td, .pax-table th { vertical-align: middle; }
+
+/* ── dark theme (toggle: /js/theme.js; default follows the OS) ──────────── */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1220; --surface: #111a2e; --surface-2: #17223a; --border: #2a3754;
+  --text: #e6ebf5; --text-2: #a5b1c7; --primary: #6ea8ff; --primary-ink: #0b1220; --primary-soft: #1a2d4f;
+  --good: #4ade80; --good-soft: #12321f; --warn: #fbbf24; --warn-soft: #3a2a0a; --bad: #f87171; --bad-soft: #3b1515;
+  --seat-free: #1b2741; --seat-booked: #3b465c;
+  --shadow: 0 1px 2px rgb(0 0 0 / 40%);
+}
+html[data-theme="dark"] .boarding-pass { background: var(--surface); }
+html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea {
+  background: #0f172a; color: var(--text); border-color: var(--border); }
+html[data-theme="dark"] .alert.error { color: #fecaca; border-color: #7f1d1d; }
+html[data-theme="dark"] .alert.success { color: #bbf7d0; border-color: #14532d; }
+html[data-theme="dark"] .alert.warn { color: #fde68a; border-color: #78350f; }
+html[data-theme="dark"] .alert.info { color: #bfdbfe; border-color: #1e3a8a; }
+html[data-theme="dark"] .pnr-box .pnr { color: #bbf7d0; }
+.theme-toggle { background: transparent; border: 1px solid rgb(255 255 255 / 45%); color: #fff; border-radius: 999px;
+  width: 34px; height: 34px; cursor: pointer; font-size: 1rem; line-height: 1; }
+.theme-toggle:hover { background: rgb(255 255 255 / 15%); }
+
+/* ── account bar ────────────────────────────────────────────────────────── */
+.account { display: flex; align-items: center; gap: .5rem; color: #dce7fb; font-size: .9rem; }
+.account a, .account button.link { color: #fff; background: none; border: 0; cursor: pointer; font: inherit; text-decoration: underline; padding: 0; }
+[data-admin-only][hidden] { display: none !important; }
+
+/* ── checkout steps ─────────────────────────────────────────────────────── */
+.steps { display: flex; gap: .5rem; flex-wrap: wrap; margin: 0 0 1rem; padding: 0; list-style: none; }
+.steps li { padding: .35rem .8rem; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-size: .85rem; }
+.steps li[aria-current="step"] { background: var(--primary); color: var(--primary-ink); font-weight: 700; }
+.steps li.done { background: var(--good-soft); color: var(--good); }
+.pax-form { border: 1px solid var(--border); border-radius: var(--radius); padding: .9rem; margin-bottom: .75rem; }
+.pax-form .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: .5rem; }
+.meal-choice { display: flex; gap: .5rem; flex-wrap: wrap; }
+.meal-choice label { display: flex; align-items: center; gap: .35rem; padding: .35rem .6rem; border: 1px solid var(--border);
+  border-radius: 8px; cursor: pointer; font-size: .9rem; }
+.meal-choice input:checked + span { font-weight: 700; color: var(--primary); }
+.price-table td.num, .price-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.price-table tr.total td { font-weight: 800; font-size: 1.05rem; border-top: 2px solid var(--text); }
+.seat-summary { display: flex; flex-wrap: wrap; gap: .35rem; }
+.seat-chip { background: var(--primary-soft); color: var(--primary); border-radius: 999px; padding: .15rem .6rem; font-weight: 700; font-size: .85rem; }
+.swatch.held { background: var(--seat-booked); }
+
+/* ── payment ────────────────────────────────────────────────────────────── */
+.pay-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; }
+@media (max-width: 760px) { .pay-grid { grid-template-columns: 1fr; } }
+.upi-qr { width: 260px; max-width: 100%; border: 1px solid var(--border); border-radius: 12px; padding: 8px; background: #fff; }
+.upi-apps { display: flex; gap: .5rem; flex-wrap: wrap; margin: .75rem 0; }
+.upi-apps span { border: 1px solid var(--border); border-radius: 8px; padding: .3rem .6rem; font-size: .85rem; }
+.test-banner { border: 2px dashed var(--warn); background: var(--warn-soft); color: var(--warn); border-radius: var(--radius);
+  padding: .75rem 1rem; font-weight: 700; margin-bottom: .75rem; }
+.countdown { font-variant-numeric: tabular-nums; font-weight: 700; }
+
+/* ── scanner ────────────────────────────────────────────────────────────── */
+.scanner video { width: 100%; max-width: 480px; border-radius: 12px; background: #000; aspect-ratio: 4 / 3; object-fit: cover; }
+.scan-result { border-radius: var(--radius); padding: 1rem 1.25rem; margin-bottom: 1rem; border: 2px solid; }
+.scan-result.valid { border-color: var(--good); background: var(--good-soft); }
+.scan-result.invalid { border-color: var(--bad); background: var(--bad-soft); }
+.scan-result .verdict { font-size: 1.6rem; font-weight: 900; letter-spacing: .05em; }
+.qr-img { width: 160px; height: 160px; background: #fff; border-radius: 8px; padding: 6px; }

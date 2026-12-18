@@ -85,11 +85,12 @@
     const perPassenger = pax.length > 1 && ci.allowed;
     return `<div class="table-wrap"><table class="pax-table">
       <caption class="visually-hidden">Travellers in this booking</caption>
-      <thead><tr><th>Traveller</th><th>Seat</th><th>Type</th><th>Check-in</th>${perPassenger ? '<th><span class="visually-hidden">Action</span></th>' : ''}</tr></thead>
+      <thead><tr><th>Traveller</th><th>Seat</th><th>Type</th><th>Meal</th><th>Check-in</th>${perPassenger ? '<th><span class="visually-hidden">Action</span></th>' : ''}</tr></thead>
       <tbody>${pax.map((p) => `<tr>
         <td>${esc(p.passengerName)}</td>
         <td><strong>${esc(p.seatNumber)}</strong></td>
         <td>${esc(fmt.seatType(p.seatType))}</td>
+        <td>${esc(fmtMeal(p.mealPreference))}</td>
         <td>${p.checkinStatus === 'CHECKED_IN'
           ? `<span class="badge good">Checked in</span> <span class="small muted">${esc(fmt.dateTime(p.checkinTime))}</span>`
           : '<span class="badge">Not checked in</span>'}</td>
@@ -105,7 +106,8 @@
     const ci = checkinState(b, f);
     const pax = travellers(b);
     const seatList = pax.map((p) => p.seatNumber).join(', ');
-    const statusBadge = confirmed ? '<span class="badge good">CONFIRMED</span>' : '<span class="badge bad">CANCELLED</span>';
+    const statusBadge = ({ CONFIRMED: '<span class="badge good">CONFIRMED</span>', CANCELLED: '<span class="badge bad">CANCELLED</span>',
+      PENDING_PAYMENT: '<span class="badge warn">AWAITING PAYMENT</span>', EXPIRED: '<span class="badge">EXPIRED</span>' })[b.bookingStatus] || esc(b.bookingStatus);
     const ciBadge = b.checkinStatus === 'CHECKED_IN' ? '<span class="badge good">Checked in</span>'
       : pax.some((p) => p.checkinStatus === 'CHECKED_IN') ? '<span class="badge warn">Partly checked in</span>'
       : '<span class="badge">Not checked in</span>';
@@ -122,7 +124,9 @@
             <dt>Email</dt><dd>${esc(b.email)}</dd>
             <dt>Phone</dt><dd>${esc(b.phone)}</dd>
             <dt>Booking ID</dt><dd>${esc(b.bookingId)}</dd>
-            <dt>Total fare</dt><dd>${esc(fmt.money(b.totalFare))}</dd>
+            <dt>Total fare</dt><dd>${esc(fmt.money(b.totalFare))}${Number(b.taxTotal) > 0 || Number(b.mealTotal) > 0 || Number(b.discountAmount) > 0
+              ? ` <span class="small muted">(tickets ${esc(fmt.money(b.baseFare))}${Number(b.discountAmount) > 0 ? `, discount −${esc(fmt.money(b.discountAmount))}` : ''}${Number(b.mealTotal) > 0 ? `, meals ${esc(fmt.money(b.mealTotal))}` : ''}${Number(b.taxTotal) > 0 ? `, taxes ${esc(fmt.money(b.taxTotal))}` : ''})</span>` : ''}</dd>
+            ${b.fareCategory ? `<dt>Fare category</dt><dd>${esc(({ REGULAR: 'Regular', STUDENT: 'Student', ARMED_FORCES: 'Armed Forces', SENIOR: 'Senior Citizen' })[b.fareCategory] || b.fareCategory)}${Number(b.discountPercent) > 0 ? ` – ${esc(Number(b.discountPercent))}% off the base fare` : ''}</dd>` : ''}
             <dt>Booked at</dt><dd>${esc(fmt.dateTime(b.bookingTime))}</dd>
             ${b.cancelledAt ? `<dt>Cancelled at</dt><dd>${esc(fmt.dateTime(b.cancelledAt))}</dd>` : ''}
             ${b.checkinTime ? `<dt>Checked in at</dt><dd>${esc(fmt.dateTime(b.checkinTime))}</dd>` : ''}
@@ -148,7 +152,10 @@
 
           <section class="card" aria-labelledby="cx-heading">
             <h2 id="cx-heading">Cancel booking</h2>
-            ${!confirmed ? '<p class="small muted">This booking is already cancelled.</p>'
+            ${b.bookingStatus === 'PENDING_PAYMENT' ? `<p class="small">Seats are held until ${esc(fmt.dateTime(b.holdExpiresAt))} while the payment is completed.</p>
+                 <button class="btn good block" type="button" id="pay-btn">Complete payment</button>`
+              : b.bookingStatus === 'EXPIRED' ? '<p class="small muted">The payment was not completed in time; the seats were released.</p>'
+              : !confirmed ? '<p class="small muted">This booking is already cancelled.</p>'
               : departed ? '<p class="small muted">The flight has departed, so this booking can no longer be cancelled.</p>'
               : `<p class="small">Cancelling releases ${pax.length > 1 ? `all ${pax.length} seats` : 'seat'} <strong>${esc(seatList)}</strong>${pax.length > 1 ? ' for every traveller' : ''}. This cannot be undone.</p>
                  <button class="btn danger block" type="button" id="cancel-btn">Cancel booking</button>
@@ -165,6 +172,14 @@
       ${confirmed ? boardingPassesHtml(b, f) : ''}`;
 
     bindActions();
+    loadQrCodes();
+  }
+
+  /** QR images need the same credentials as the API (session or manage token), so they are fetched as blobs. */
+  async function loadQrCodes() {
+    for (const img of result.querySelectorAll('img[data-qr]')) {
+      try { img.src = URL.createObjectURL(await Api.boardingQr(data.pnr, img.dataset.qr)); } catch { img.alt = 'QR code unavailable'; }
+    }
   }
 
   /** One boarding pass per checked-in traveller. */
@@ -175,10 +190,13 @@
       <section class="card" aria-labelledby="bp-heading">
         <div class="page-title no-print">
           <h2 id="bp-heading" style="margin:0">Boarding pass${checkedIn.length > 1 ? `es (${checkedIn.length})` : ''}</h2>
-          <button class="btn secondary small" type="button" id="print-btn">Print boarding pass${checkedIn.length > 1 ? 'es' : ''}</button>
+          <span class="actions" style="margin:0">
+            <button class="btn small" type="button" id="pdf-btn">Download PDF${checkedIn.length > 1 ? ' (all passengers)' : ''}</button>
+            <button class="btn secondary small" type="button" id="print-btn">Print</button>
+          </span>
         </div>
         ${checkedIn.map((p) => boardingPassHtml(b, f, p)).join('')}
-        <p class="hint" style="margin-top:.5rem">Gate and boarding time are not provided by the FlightBooking API; check airport displays.</p>
+        <p class="hint" style="margin-top:.5rem">Show the QR code at the gate. Gate and boarding time are shown at the airport.</p>
       </section>`;
   }
 
@@ -199,12 +217,17 @@
               <div><div class="k">Departure</div><div class="v">${esc(fmt.time(f.departureTime))}</div></div>
               <div><div class="k">Arrival</div><div class="v">${esc(fmt.time(f.arrivalTime))}</div></div>
               <div><div class="k">Checked in</div><div class="v">${esc(fmt.dateTime(p.checkinTime))}</div></div>
+              <div><div class="k">Boarding status</div><div class="v" data-boarding-status>${p.boardedAt ? `Boarded ${esc(fmt.time(p.boardedAt))}` : 'Not yet boarded'}</div></div>
+              <div><div class="k">Meal</div><div class="v">${esc(fmtMeal(p.mealPreference))}</div></div>
             </div>
+            ${p.passengerId && p.boardingPassIssued ? `<button class="btn secondary small no-print" type="button" style="margin-top:.75rem"
+                data-pass-pdf="${esc(p.passengerId)}">Download ${esc(p.passengerName)}'s boarding pass (PDF)</button>` : ''}
           </div>
           <div class="bp-stub">
             <div class="k">Seat</div><div class="v big">${esc(p.seatNumber)}</div>
             <div class="k" style="margin-top:.75rem">PNR</div><div class="v mono">${esc(b.pnr)}</div>
-            <div class="k" style="margin-top:.75rem">Booking ID</div><div class="v">${esc(b.bookingId)}</div>
+            ${p.passengerId && p.boardingPassIssued ? `<img class="qr-img" style="margin-top:.75rem" data-qr="${esc(p.passengerId)}" alt="Boarding QR code for ${esc(p.passengerName)}">
+              <p class="hint">Scan with any phone camera to open the ticket verification page.</p>` : ''}
           </div>
         </div>`;
   }
@@ -268,6 +291,23 @@
     });
 
     $('print-btn')?.addEventListener('click', () => window.print());
+    result.querySelectorAll('[data-pass-pdf]').forEach((btn) => btn.addEventListener('click', async () => {
+      setBusy(btn, true, 'Preparing PDF…');
+      try { downloadBlob(await Api.boardingPassengerPdf(data.pnr, btn.dataset.passPdf), `boarding-pass-${data.pnr}-${btn.dataset.passPdf}.pdf`); }
+      catch (err) { showAlert(alertEl, 'error', errorMessage(err)); }
+      finally { setBusy(btn, false); }
+    }));
+    $('pdf-btn')?.addEventListener('click', async (e) => {
+      setBusy(e.currentTarget, true, 'Preparing PDF…');
+      try { downloadBlob(await Api.boardingPdf(data.pnr), `boarding-pass-${data.pnr}.pdf`); }
+      catch (err) { showAlert(alertEl, 'error', errorMessage(err)); }
+      finally { setBusy(e.currentTarget, false); }
+    });
+    $('pay-btn')?.addEventListener('click', async (e) => {
+      setBusy(e.currentTarget, true, 'Opening payment…');
+      try { const p = await Api.payAgain(data.booking.bookingId); location.href = `payment.html?ref=${encodeURIComponent(p.reference)}`; }
+      catch (err) { showAlert(alertEl, 'error', errorMessage(err)); setBusy(e.currentTarget, false); }
+    });
   }
 
   form.addEventListener('submit', (e) => {

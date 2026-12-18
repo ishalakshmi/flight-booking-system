@@ -148,3 +148,56 @@ document.addEventListener('DOMContentLoaded', () => {
     if (a.dataset.page === page) a.setAttribute('aria-current', 'page');
   });
 });
+
+/* ── account bar + admin-only navigation ─────────────────────────────────── */
+let CURRENT_USER = { authenticated: false, admin: false };
+const meReady = (async () => {
+  try { CURRENT_USER = await Api.me(); } catch { /* treat as signed out */ }
+  return CURRENT_USER;
+})();
+
+/** Path of this page, used to come back after signing in. */
+function hereForRedirect() { return location.pathname + location.search; }
+
+function signInUrl(extra = '') {
+  return '/login?redirect=' + encodeURIComponent(hereForRedirect() + extra);
+}
+
+async function signOut() {
+  try {
+    const t = await (await fetch('/session/csrf', { credentials: 'same-origin' })).json();
+    const f = document.createElement('form');
+    f.method = 'post';
+    f.action = '/logout';
+    const i = document.createElement('input');
+    i.type = 'hidden'; i.name = t.parameterName; i.value = t.token;
+    f.appendChild(i);
+    document.body.appendChild(f);
+    f.submit();
+  } catch { location.href = '/login'; }
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+  const me = await meReady;
+  document.querySelectorAll('[data-admin-only]').forEach((el) => { el.hidden = !me.admin; });
+  const box = document.getElementById('account');
+  if (!box) return;
+  if (me.authenticated) {
+    box.innerHTML = `<span>Signed in as <strong>${esc(me.username)}</strong></span>
+      <button type="button" class="link" id="signout-btn">Sign out</button>`;
+    document.getElementById('signout-btn').addEventListener('click', signOut);
+  } else {
+    box.innerHTML = `<a href="${esc(signInUrl())}">Sign in</a><a href="/register">Register</a>`;
+  }
+});
+
+/** Opens a Blob (PDF / image) as a download with the given file name. */
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+const fmtMeal = (code) => ({ VEG: 'Vegetarian', NON_VEG: 'Non-vegetarian', NONE: 'No meal' }[code] || code || 'No meal');

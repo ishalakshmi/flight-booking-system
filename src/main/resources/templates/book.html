@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Group Flight Booking - AERO</title>
 
-    <link rel="stylesheet" th:href="@{/css/aero.css}">
+    <link rel="stylesheet" th:href="@{/css/aero.css}"><link rel="stylesheet" th:href="@{/css/theme.css}"><script th:src="@{/js/theme.js}"></script>
 
     <style>
         .booking-wrap {
@@ -233,6 +233,28 @@
                 </select>
             </div>
 
+            <div>
+                <label for="fareCategory">
+                    Fare Category
+                </label>
+
+                <select
+                    form="groupBookingForm"
+                    id="fareCategory"
+                    name="fareCategory">
+
+                    <option th:each="c : ${fareCategories}"
+                            th:value="${c.code}"
+                            th:attr="data-discount=${c.discountPercent},data-note=${c.eligibilityNote}"
+                            th:selected="${c.code == selectedFare}"
+                            th:text="${c.label + (c.discounted() ? ' – ' + #numbers.formatDecimal(c.discountPercent, 1, 0) + '% off base fare' : '')}">
+                        Regular
+                    </option>
+
+                </select>
+                <small class="muted" id="fareCategoryNote">Discount on the base fare only; meals and extra baggage are not discounted.</small>
+            </div>
+
         </div>
     </div>
 
@@ -284,7 +306,7 @@
             </div>
 
             <div class="total-line">
-                <span>Estimated Total (Base Fare Only)</span>
+                <span>Estimated Base Fare<span id="fareDiscountNote"></span></span>
 
                 <span
                     id="totalFare"
@@ -361,10 +383,26 @@
 
     function updateTotal() {
 
+        // Preview only: the server recalculates the discount from the database.
+        const option = fareSelect ? fareSelect.selectedOptions[0] : null;
+        const pct = option ? Number(option.dataset.discount || 0) : 0;
+        const base = fare * passengerCount;
+        const discount = Math.round(base * pct) / 100;
+
         document.getElementById('totalFare').textContent =
-            '₹' + (fare * passengerCount).toLocaleString('en-IN');
+            '₹' + (base - discount).toLocaleString('en-IN');
+        document.getElementById('fareDiscountNote').textContent = discount > 0
+            ? ' (₹' + base.toLocaleString('en-IN') + ' − ' + pct + '% ' + option.textContent.split('–')[0].trim()
+              + ' discount ₹' + discount.toLocaleString('en-IN') + ')'
+            : '';
+        document.getElementById('fareCategoryNote').textContent =
+            (option && option.dataset.note ? option.dataset.note + ' ' : '')
+            + 'Discount on the base fare only; meals and extra baggage are not discounted.';
 
     }
+
+    const fareSelect = document.getElementById('fareCategory');
+    if (fareSelect) fareSelect.addEventListener('change', updateTotal);
 
     // Generate passenger forms
 

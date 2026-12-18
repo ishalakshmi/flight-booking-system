@@ -1,0 +1,25 @@
+/* Dark mode for the AERO (Thymeleaf) pages; toggled by /js/theme.js */
+.theme-toggle { background: transparent; border: 1px solid rgba(255,255,255,.45); color: #fff; border-radius: 999px;
+  width: 34px; height: 34px; margin-left: .75rem; cursor: pointer; font-size: 1rem; line-height: 1; }
+.theme-toggle:hover { background: rgba(255,255,255,.15); }
+.auth-card { max-width: 460px; margin: 3rem auto; }
+.auth-card h2 { margin-bottom: 1rem; color: var(--navy); }
+.auth-links { margin-top: 1rem; font-size: .9rem; display: flex; gap: 1rem; flex-wrap: wrap; }
+.auth-hint { font-size: .8rem; color: #64748b; }
+html[data-theme="dark"] body { background: #0b1220 !important; color: #e2e8f0 !important; }
+html[data-theme="dark"] .card, html[data-theme="dark"] .search-card, html[data-theme="dark"] .boarding-pass,
+html[data-theme="dark"] .pax-card, html[data-theme="dark"] .passenger-card, html[data-theme="dark"] .flight-search-panel,
+html[data-theme="dark"] section.card, html[data-theme="dark"] table { background: #111a2e !important; color: #e2e8f0 !important;
+  border-color: #24324d !important; }
+html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea {
+  background: #0f172a !important; color: #e2e8f0 !important; border-color: #334155 !important; }
+html[data-theme="dark"] h1, html[data-theme="dark"] h2, html[data-theme="dark"] h3, html[data-theme="dark"] strong,
+html[data-theme="dark"] .auth-card h2 { color: #f1f5f9 !important; }
+html[data-theme="dark"] p, html[data-theme="dark"] small, html[data-theme="dark"] label, html[data-theme="dark"] td,
+html[data-theme="dark"] th, html[data-theme="dark"] .auth-hint, html[data-theme="dark"] .muted { color: #cbd5e1 !important; }
+html[data-theme="dark"] a:not(.btn) { color: #7dd3fc; }
+html[data-theme="dark"] .seat { background: #1e293b; color: #e2e8f0; border-color: #334155; }
+html[data-theme="dark"] .seat.occupied { background: #475569; color: #94a3b8; }
+html[data-theme="dark"] .seat.selected { background: #0284c7; color: #fff; }
+html[data-theme="dark"] tr { border-color: #24324d !important; }
+html[data-theme="dark"] footer { color: #94a3b8; }

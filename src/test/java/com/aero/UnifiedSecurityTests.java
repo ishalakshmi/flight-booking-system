@@ -44,7 +44,7 @@ class UnifiedSecurityTests {
     private MockMvc mvc;
 
     @BeforeEach
-    void setUp() {
+    public void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     }
 
@@ -122,7 +122,15 @@ class UnifiedSecurityTests {
                         .content("{\"email\":\"public@example.com\",\"phone\":\"9876512345\",\"flightId\":" + flightId + "," +
                                  "\"passengers\":[{\"passengerName\":\"Public One\",\"seatNumber\":\"F2\"}," +
                                  "{\"passengerName\":\"Public Two\",\"seatNumber\":\"E2\"}]}"))
-                .andExpect(status().isCreated());
+                .andExpect(status().isUnauthorized());   // direct booking (no payment): staff only
+        // the website flow: a price quote is public, the checkout (seat hold + payment) needs an account
+        mvc.perform(post("/api/checkout/quote").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"flightId\":" + flightId + ",\"meals\":[\"VEG\",\"NONE\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2350.0));   // 2 x 1000 + VEG 250 + 5 % of 2000
+        mvc.perform(post("/api/checkout").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/pricing")).andExpect(status().isOk()).andExpect(jsonPath("$.meals.length()").value(3));
     }
 
     // ── passwords: BCrypt only ───────────────────────────────────────────────

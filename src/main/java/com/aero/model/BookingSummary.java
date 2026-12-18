@@ -19,5 +19,7 @@ public record BookingSummary(
     String status,
     String qrToken,
     String bagTags,
-    String baggageSummary
+    String baggageSummary,
+    String fareCategory,        // V5; null for bookings made before special fares
+    BigDecimal discountAmount
 ) {}

@@ -53,7 +53,7 @@ class ManageBookingSecurityTests {
     private RequestPostProcessor client;   // each test is its own client address (rate limiter)
 
     @BeforeEach
-    void setUp() {
+    public void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         String ip = "10.20.30." + IP.getAndIncrement();
         client = r -> { r.setRemoteAddr(ip); return r; };
@@ -70,7 +70,10 @@ class ManageBookingSecurityTests {
 
     /** Books 2 travellers anonymously; returns the response body. */
     private String book(long flightId) throws Exception {
-        return mvc.perform(post("/api/bookings").with(client).contentType(MediaType.APPLICATION_JSON)
+        // direct booking is the staff path (no online payment): ADMIN only
+        return mvc.perform(post("/api/bookings").with(client)
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic("admin", "admin123"))
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"sec@example.com\",\"phone\":\"9876500777\",\"flightId\":" + flightId +
                                  ",\"passengers\":[{\"passengerName\":\"Anita Rao Menon\",\"seatNumber\":\"A1\"}," +
                                  "{\"passengerName\":\"Ravi Shankar\",\"seatNumber\":\"B1\"}]}"))

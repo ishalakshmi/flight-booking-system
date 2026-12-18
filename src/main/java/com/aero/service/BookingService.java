@@ -4,6 +4,7 @@ import com.aero.model.BaggageRecord;
 import com.aero.model.BookingSummary;
 import com.aero.model.Flight;
 import com.aero.repository.FlightRepository;
+import FlightBooking.service.FareCategoryService;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -38,10 +39,12 @@ public class BookingService {
 
     private final JdbcTemplate jdbc;
     private final FlightRepository flightRepo;
+    private final FareCategoryService fareCategories;
 
-    public BookingService(JdbcTemplate jdbc, FlightRepository flightRepo) {
+    public BookingService(JdbcTemplate jdbc, FlightRepository flightRepo, FareCategoryService fareCategories) {
         this.jdbc = jdbc;
         this.flightRepo = flightRepo;
+        this.fareCategories = fareCategories;
     }
 
     @Transactional
@@ -72,6 +75,19 @@ public class BookingService {
     @Transactional
     public String createGroupBooking(Long flightId, String username, String email,
                                      List<PassengerRequest> passengers, String travelClass) {
+        return createGroupBooking(flightId, username, email, passengers, travelClass, null);
+    }
+
+    /**
+     * As above, with a special-fare category (REGULAR, STUDENT, ARMED_FORCES,
+     * SENIOR; null = REGULAR). The discount percentage is read from the
+     * database and applies to the base ticket fares only – not to meals or
+     * extra baggage. One category per booking.
+     */
+    @Transactional
+    public String createGroupBooking(Long flightId, String username, String email,
+                                     List<PassengerRequest> passengers, String travelClass, String fareCategory) {
+        FareCategoryService.FareCategory category = fareCategories.resolve(fareCategory);
         if (passengers == null || passengers.isEmpty() || passengers.size() > MAX_PASSENGERS_PER_BOOKING) {
             throw new IllegalArgumentException("Please select between 1 and "
                     + MAX_PASSENGERS_PER_BOOKING + " passengers.");
@@ -126,6 +142,7 @@ public class BookingService {
         }
 
         BigDecimal total = BigDecimal.ZERO;
+        BigDecimal baseFares = BigDecimal.ZERO;
         List<BigDecimal> extraFees = new ArrayList<>();
         for (int i = 0; i < travellers.size(); i++) {
             PassengerRequest p = travellers.get(i);
@@ -141,7 +158,10 @@ public class BookingService {
             BigDecimal extraFee = flight.extraBaggageRatePerKg().multiply(BigDecimal.valueOf(p.extraBaggageKg()));
             extraFees.add(extraFee);
             total = total.add(flight.fare()).add(mealPrice).add(extraFee);
+            baseFares = baseFares.add(flight.fare());
         }
+        BigDecimal discount = FareCategoryService.discountOn(baseFares, category);
+        total = total.subtract(discount);
         String pnr = generateUniquePnr();
 
         Long userId = null;
@@ -155,7 +175,8 @@ public class BookingService {
         BigDecimal finalTotal = total;
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement(
-                "INSERT INTO aero_bookings (pnr, flight_id, user_id, contact_email, total_amount, travel_class, status) VALUES (?,?,?,?,?,?,?)",
+                "INSERT INTO aero_bookings (pnr, flight_id, user_id, contact_email, total_amount, travel_class, status, " +
+                "fare_category, discount_percent, discount_amount) VALUES (?,?,?,?,?,?,?,?,?,?)",
                 Statement.RETURN_GENERATED_KEYS);
             ps.setString(1, pnr);
             ps.setLong(2, flightId);
@@ -164,6 +185,9 @@ public class BookingService {
             ps.setBigDecimal(5, finalTotal);
             ps.setString(6, travelClass != null ? travelClass : "ECONOMY");
             ps.setString(7, "CONFIRMED");
+            ps.setString(8, category.code());
+            ps.setBigDecimal(9, category.discountPercent());
+            ps.setBigDecimal(10, discount);
             return ps;
         }, kh);
         Long bookingId = generatedId(kh, "booking");
@@ -344,7 +368,7 @@ public class BookingService {
                   FROM booking_passengers bp WHERE bp.booking_id = b.id) AS passenger_names,
                (SELECT LISTAGG(bp.seat_number, ', ') WITHIN GROUP (ORDER BY bp.id)
                   FROM booking_passengers bp WHERE bp.booking_id = b.id) AS seat_numbers,
-               b.travel_class, b.total_amount, b.status,
+               b.travel_class, b.total_amount, b.status, b.fare_category, b.discount_amount,
                (SELECT MAX(c.qr_token) FROM checkins c WHERE c.booking_id = b.id) AS qr_token,
                (SELECT LISTAGG(br.bag_tag, ', ') WITHIN GROUP (ORDER BY br.id)
                   FROM baggage_records br WHERE br.booking_id = b.id) AS bag_tags,
@@ -362,7 +386,8 @@ public class BookingService {
             rs.getString("passenger_names"), rs.getString("seat_numbers"),
             rs.getString("travel_class"), rs.getBigDecimal("total_amount"),
             rs.getString("status"), rs.getString("qr_token"),
-            rs.getString("bag_tags"), rs.getString("baggage_summary"));
+            rs.getString("bag_tags"), rs.getString("baggage_summary"),
+            rs.getString("fare_category"), rs.getBigDecimal("discount_amount"));
     }
 
     public List<BookingSummary> findBookingsByUser(String username) {

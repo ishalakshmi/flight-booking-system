@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin – manage – FlightBooking</title>
+  <link rel="stylesheet" href="css/app.css">
+  <script src="/js/theme.js"></script>
+</head>
+<body data-page="admin-manage">
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html">Flight<span>Booking</span></a>
+      <nav class="nav" aria-label="Main">
+        <a href="index.html" data-page="flights">Flights</a>
+        <a href="booking.html" data-page="booking">Manage booking</a>
+        <a href="my-trips.html" data-page="my-trips">My trips</a>
+        <a href="admin.html" data-page="admin" data-admin-only hidden>Admin</a>
+        <a href="admin-manage.html" data-page="admin-manage" data-admin-only hidden>Manage</a>
+        <a href="manifest.html" data-page="manifest" data-admin-only hidden>Manifest</a>
+        <a href="scanner.html" data-page="scanner" data-admin-only hidden>QR scanner</a>
+        <a href="/">AERO home</a>
+      </nav>
+      <span class="account" id="account" aria-live="polite"></span>
+    </div>
+  </header>
+
+  <main class="inner">
+    <div class="page-title"><h1>Admin – manage</h1><a class="btn secondary small" href="admin.html">Dashboard</a></div>
+    <div id="alert" class="alert" hidden></div>
+    <section class="card" aria-labelledby="paycfg-heading">
+      <h2 id="paycfg-heading">Payment setup</h2>
+      <div id="pay-config"></div>
+    </section>
+    <section class="card" aria-labelledby="pay-heading">
+      <div class="page-title" style="margin-bottom:.5rem"><h2 id="pay-heading" style="margin:0">Payments</h2>
+        <select id="pay-filter" aria-label="Payment status"><option value="">All</option><option>AWAITING_VERIFICATION</option><option>PENDING</option>
+          <option>SUCCESS</option><option>FAILED</option><option>EXPIRED</option><option>REFUND_REQUIRED</option></select></div>
+      <div id="payments"></div>
+    </section>
+    <section class="card" aria-labelledby="flights-heading">
+      <h2 id="flights-heading">Flights and seats</h2>
+      <div id="flights"></div>
+      <h3 style="margin-top:1rem">Add a flight</h3>
+      <form id="flight-form" class="form-row">
+        <div class="field"><label for="f-number">Flight number</label><input id="f-number" required maxlength="8" class="mono"></div>
+        <div class="field"><label for="f-source">From</label><input id="f-source" required maxlength="100"></div>
+        <div class="field"><label for="f-dest">To</label><input id="f-dest" required maxlength="100"></div>
+        <div class="field"><label for="f-dep">Departure</label><input id="f-dep" type="datetime-local" required></div>
+        <div class="field"><label for="f-arr">Arrival</label><input id="f-arr" type="datetime-local" required></div>
+        <div class="field"><label for="f-seats">Seats</label><input id="f-seats" type="number" min="1" max="600" required value="180"></div>
+        <div class="field"><label for="f-layout">Layout</label><select id="f-layout"><option>ABC-DEF</option><option>AB-CD</option></select></div>
+        <div class="field"><label for="f-price">Price (₹)</label><input id="f-price" type="number" min="0" step="0.01" required></div>
+        <div class="field"><button class="btn" type="submit">Add flight</button></div>
+      </form>
+      <div id="seat-detail"></div>
+    </section>
+    <section class="card" aria-labelledby="pax-heading">
+      <h2 id="pax-heading">Passengers</h2>
+      <form id="pax-form" class="toolbar"><div class="field"><label for="pax-q">Name, PNR or seat</label><input id="pax-q"></div>
+        <button class="btn" type="submit">Search</button></form>
+      <div id="passengers"></div>
+    </section>
+    <section class="card" aria-labelledby="meal-heading">
+      <h2 id="meal-heading">Meal prices</h2>
+      <div id="meals"></div>
+    </section>
+    <section class="card" aria-labelledby="db-heading">
+      <h2 id="db-heading">Database audit</h2>
+      <div id="audit"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">FlightBooking · part of the unified AERO + FlightBooking system · data from <span class="mono">/api</span> on this server</footer>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/admin-manage.js"></script>
+</body>
+</html>

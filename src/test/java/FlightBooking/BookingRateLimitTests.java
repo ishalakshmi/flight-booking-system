@@ -24,7 +24,9 @@ class BookingRateLimitTests {
 
     private int book(MockMvc mvc, String ip, String seat) throws Exception {
         RequestPostProcessor from = r -> { r.setRemoteAddr(ip); return r; };
-        return mvc.perform(post("/api/bookings").with(from).contentType(MediaType.APPLICATION_JSON)
+        return mvc.perform(post("/api/bookings").with(from)
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic("admin", "admin123"))
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"passengerName\":\"Rate Test\",\"email\":\"r@example.com\",\"phone\":\"9876500555\"," +
                                  "\"flightId\":1,\"seatNumber\":\"" + seat + "\"}"))
                 .andReturn().getResponse().getStatus();

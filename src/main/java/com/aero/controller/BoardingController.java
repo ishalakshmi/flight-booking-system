@@ -88,6 +88,7 @@ public class BoardingController {
                 return "verify";
             }
         }
+        data = com.aero.service.PublicUrlService.tokenFromScan(data);   // verification URL or bare token
         model.addAttribute("scanned", data);
         model.addAttribute("result", verificationService.verify(data, auth.getName(), LocalDateTime.now()));
         model.addAttribute("recent", verificationService.recentVerifications(10));

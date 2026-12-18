@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head><meta charset="UTF-8"><title>Boarding Pass – AERO</title><link rel="stylesheet" th:href="@{/css/aero.css}"></head>
+<head><meta charset="UTF-8"><title>Boarding Pass – AERO</title><link rel="stylesheet" th:href="@{/css/aero.css}"><link rel="stylesheet" th:href="@{/css/theme.css}"><script th:src="@{/js/theme.js}"></script></head>
 <body>
 <nav class="aero-nav"><a class="brand" th:href="@{/}">AERO<span>✈</span></a><div class="links"><a th:href="@{/my-trips}">My Trips</a></div></nav>
 <div class="boarding-pass">
@@ -23,7 +23,9 @@
             </div>
         </div>
         <div style="text-align:center;">
-            <img th:if="${qrBase64 != ''}" th:src="'data:image/png;base64,' + ${qrBase64}" alt="Boarding QR Code" style="width:180px;height:180px;border:1px solid #e2e8f0;padding:6px;border-radius:8px;">
+            <img th:if="${qrBase64 != ''}" th:src="'data:image/png;base64,' + ${qrBase64}" alt="Boarding QR Code" style="width:200px;height:200px;border:1px solid #e2e8f0;padding:6px;border-radius:8px;">
+            <p th:if="${booking.qrToken() != null}" style="font-size:.8rem;color:#64748b;max-width:220px;margin:.4rem auto 0;">
+                Scan with any phone camera to open the ticket verification page.</p>
             <p style="font-size:0.75rem;color:#64748b;margin-top:0.4rem;">Scan for verification</p>
         </div>
     </div>

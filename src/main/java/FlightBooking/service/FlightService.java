@@ -29,4 +29,9 @@ public class FlightService {
     public List<Flight> searchFlights(String source, String destination, String departureDate) {
         return flightRepository.search(source, destination, departureDate);
     }
+
+    /** IATA code for a city name or airport code; null when it matches no airport. */
+    public String resolveAirportCode(String cityOrCode) {
+        return flightRepository.resolveAirportCode(cityOrCode);
+    }
 }

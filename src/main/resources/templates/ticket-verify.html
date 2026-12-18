@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <title th:text="${ticket.verdict() + ' boarding pass – Ticket verification'}">Ticket verification</title>
+    <link rel="stylesheet" th:href="@{/css/aero.css}"><link rel="stylesheet" th:href="@{/css/theme.css}"><script th:src="@{/js/theme.js}"></script>
+    <style>
+        .tv-wrap { max-width: 560px; margin: 1.25rem auto; padding: 0 1rem; }
+        .tv-verdict { border-radius: 16px; padding: 1.25rem 1.25rem 1rem; color: #fff; text-align: center; }
+        .tv-verdict.valid { background: #15803d; }
+        .tv-verdict.invalid { background: #b91c1c; }
+        .tv-verdict .big { display: block; font-size: 2.4rem; font-weight: 800; letter-spacing: .06em; }
+        .tv-verdict .why { display: block; margin-top: .35rem; font-size: 1rem; }
+        .tv-card { margin-top: 1rem; }
+        .tv-grid { display: grid; grid-template-columns: max-content 1fr; gap: .45rem 1rem; margin: 0; }
+        .tv-grid dt { color: #64748b; font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; align-self: center; }
+        .tv-grid dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+        .tv-note { color: #64748b; font-size: .85rem; margin-top: 1rem; }
+        .tv-staff { margin-top: 1rem; }
+        .tv-staff button { width: 100%; font-size: 1.05rem; padding: .85rem; }
+    </style>
+</head>
+<body>
+<nav class="aero-nav">
+    <a class="brand" th:href="@{/}">AERO<span>✈</span></a>
+    <div class="links"><a th:href="@{/}">Home</a></div>
+</nav>
+
+<main class="tv-wrap">
+    <h1 style="font-size:1.25rem;margin-bottom:.75rem;">Boarding pass verification</h1>
+
+    <div class="tv-verdict" th:classappend="${ticket.valid()} ? 'valid' : 'invalid'" role="status" aria-live="polite" id="verdict">
+        <span class="big" th:text="${ticket.verdict()}">VALID</span>
+        <span class="why" th:text="${ticket.message()}">Valid boarding pass – not yet boarded.</span>
+    </div>
+
+    <div class="alert tv-card" th:if="${boardingOutcome != null}" id="boarding-result"
+         th:classappend="${boardingOutcome == 'VERIFIED'} ? 'alert-success' : 'alert-error'" role="alert">
+        <strong th:text="${boardingOutcome}">VERIFIED</strong> – <span th:text="${boardingMessage}">message</span>
+    </div>
+
+    <section class="card tv-card" th:if="${!ticket.details().isEmpty()}" aria-labelledby="details-h">
+        <h2 id="details-h" style="font-size:1rem;margin-bottom:.75rem;">Boarding pass</h2>
+        <dl class="tv-grid" id="details">
+            <dt>Passenger</dt><dd th:text="${ticket.details()['passenger']}">Name</dd>
+            <dt>PNR</dt><dd class="mono" th:text="${ticket.details()['pnr']}">PNR</dd>
+            <dt>Flight</dt><dd th:text="${ticket.details()['flight']}">AI606</dd>
+            <dt>From</dt><dd th:text="${ticket.details()['from']}">HYD – Hyderabad</dd>
+            <dt>To</dt><dd th:text="${ticket.details()['to']}">GOI – Goa</dd>
+            <dt>Date</dt><dd th:text="${ticket.details()['date'] + ', ' + ticket.details()['departure']}">19 Dec 2026, 12:45</dd>
+            <dt>Seat</dt><dd th:text="${ticket.details()['seat']}">A1</dd>
+            <dt>Boarding</dt><dd th:text="${ticket.details()['boarding']}">Not yet boarded</dd>
+        </dl>
+    </section>
+
+    <form class="tv-staff" th:if="${staff == true and token != null and ticket.valid()}" method="post"
+          th:action="@{'/bp/' + ${token} + '/board'}">
+        <button class="btn btn-primary" type="submit" id="confirm-boarding">Confirm boarding</button>
+    </form>
+
+    <p class="tv-note">
+        This page shows the live status of the boarding pass from the airline's database.
+        Only gate staff can confirm boarding.
+    </p>
+</main>
+</body>
+</html>

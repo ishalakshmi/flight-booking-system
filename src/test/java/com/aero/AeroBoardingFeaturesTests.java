@@ -19,7 +19,6 @@ import org.springframework.web.context.WebApplicationContext;
 
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -45,7 +44,7 @@ class AeroBoardingFeaturesTests {
     private MockMvc mvc;
 
     @BeforeEach
-    void setUp() {
+    public void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     }
 
@@ -65,14 +64,16 @@ class AeroBoardingFeaturesTests {
                 .andExpect(status().isOk())
                 .andExpect(view().name("verify"))
                 .andReturn();
-        return (BoardingVerificationService.Result) r.getModelAndView().getModel().get("result");
+        return (BoardingVerificationService.Result) java.util.Objects.requireNonNull(r.getModelAndView(),
+                "verify page returned no model").getModel().get("result");
     }
 
     private BoardingVerificationService.Result verifyText(String token) throws Exception {
         MvcResult r = mvc.perform(post("/admin/verify").param("token", token)
                         .with(csrf()).with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk()).andReturn();
-        return (BoardingVerificationService.Result) r.getModelAndView().getModel().get("result");
+        return (BoardingVerificationService.Result) java.util.Objects.requireNonNull(r.getModelAndView(),
+                "verify page returned no model").getModel().get("result");
     }
 
     // ── Requirement 8: PDF boarding pass ─────────────────────────────────────
@@ -92,10 +93,11 @@ class AeroBoardingFeaturesTests {
         byte[] pdf = r.getResponse().getContentAsByteArray();
         assertThat(new String(pdf, 0, 5)).isEqualTo("%PDF-");
 
-        PdfReader reader = new PdfReader(pdf);
-        assertThat(reader.getNumberOfPages()).isEqualTo(1);
-        String text = new PdfTextExtractor(reader).getTextFromPage(1);
-        reader.close();
+        String text;
+        try (PdfReader reader = new PdfReader(pdf)) {
+            assertThat(reader.getNumberOfPages()).isEqualTo(1);
+            text = new PdfTextExtractor(reader).getTextFromPage(1);
+        }
         assertThat(text).contains("Priya Raman", pnr, "AERO101", "MAA", "DEL", seat, "A04", "BOARDING", "GATE",
                 "CHECKED IN", "BG-" + pnr + "-01");
     }
@@ -109,12 +111,12 @@ class AeroBoardingFeaturesTests {
 
         byte[] pdf = mvc.perform(get("/boarding-pass/" + pnr + "/pdf").with(user("ganesh").roles("USER")))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
-        PdfReader reader = new PdfReader(pdf);
-        assertThat(reader.getNumberOfPages()).isEqualTo(2);
-        PdfTextExtractor ex = new PdfTextExtractor(reader);
-        assertThat(ex.getTextFromPage(1)).contains("Lead Passenger").doesNotContain("Second Passenger");
-        assertThat(ex.getTextFromPage(2)).contains("Second Passenger", "29F", "(2/2)");
-        reader.close();
+        try (PdfReader reader = new PdfReader(pdf)) {
+            assertThat(reader.getNumberOfPages()).isEqualTo(2);
+            PdfTextExtractor ex = new PdfTextExtractor(reader);
+            assertThat(ex.getTextFromPage(1)).contains("Lead Passenger").doesNotContain("Second Passenger");
+            assertThat(ex.getTextFromPage(2)).contains("Second Passenger", "29F", "(2/2)");
+        }
     }
 
     @Test

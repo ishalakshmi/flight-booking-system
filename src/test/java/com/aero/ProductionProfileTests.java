@@ -45,6 +45,17 @@ class ProductionProfileTests {
     }
 
     @Test
+    void allMigrationsApplyToADatabaseCreatedWithoutDemoData() {
+        // V5 must not assume the demo airports (MAA, DEL, ...) exist
+        assertThat(jdbc.queryForObject("SELECT MAX(version) FROM schema_version", Integer.class)).isEqualTo(6);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fare_categories", Integer.class)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM airports WHERE code IN ('CCU','HYD','GOI','PNQ','JAI')",
+                Integer.class)).isEqualTo(5);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM airport_city_aliases a LEFT JOIN airports p " +
+                "ON p.code = a.airport_code WHERE p.code IS NULL", Integer.class)).isZero();
+    }
+
+    @Test
     void adminAccountComesFromTheEnvironmentAsBcrypt() {
         String hash = jdbc.queryForObject("SELECT password FROM users WHERE username = 'prod-ops'", String.class);
         assertThat(hash).startsWith("{bcrypt}$2");

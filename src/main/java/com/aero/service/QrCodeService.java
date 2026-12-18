@@ -33,7 +33,7 @@ public class QrCodeService {
     public String generateQrBase64(String content, int size) {
         try {
             return Base64.getEncoder().encodeToString(generateQrPng(content, size));
-        } catch (Exception e) {
+        } catch (IllegalStateException e) {
             return "";
         }
     }
@@ -50,7 +50,7 @@ public class QrCodeService {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             MatrixToImageWriter.writeToStream(matrix, "PNG", out);
             return out.toByteArray();
-        } catch (Exception e) {
+        } catch (com.google.zxing.WriterException | IOException e) {
             throw new IllegalStateException("Could not generate QR code", e);
         }
     }

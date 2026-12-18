@@ -34,3 +34,6 @@ build/
 
 ### Local runtime data (personal data – never commit) ###
 local-data/
+
+### Local persistent database (runtime data) ###
+data/

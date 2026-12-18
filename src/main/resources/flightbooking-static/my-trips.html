@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My trips – FlightBooking</title>
+  <link rel="stylesheet" href="css/app.css">
+  <script src="/js/theme.js"></script>
+</head>
+<body data-page="my-trips">
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html">Flight<span>Booking</span></a>
+      <nav class="nav" aria-label="Main">
+        <a href="index.html" data-page="flights">Flights</a>
+        <a href="booking.html" data-page="booking">Manage booking</a>
+        <a href="my-trips.html" data-page="my-trips">My trips</a>
+        <a href="admin.html" data-page="admin" data-admin-only hidden>Admin</a>
+        <a href="admin-manage.html" data-page="admin-manage" data-admin-only hidden>Manage</a>
+        <a href="manifest.html" data-page="manifest" data-admin-only hidden>Manifest</a>
+        <a href="scanner.html" data-page="scanner" data-admin-only hidden>QR scanner</a>
+        <a href="/">AERO home</a>
+      </nav>
+      <span class="account" id="account" aria-live="polite"></span>
+    </div>
+  </header>
+
+  <main class="inner">
+    <div class="page-title"><h1>My trips</h1><a class="btn small" href="index.html">Book a new flight</a></div>
+    <div id="alert" class="alert" hidden></div>
+    <div id="trips" aria-live="polite"><div class="loading" role="status"><span class="spinner" aria-hidden="true"></span>Loading your bookings…</div></div>
+    <p class="small muted">Bookings made on the AERO site are listed under <a href="/my-trips">AERO My Trips</a>.</p>
+  </main>
+
+  <footer class="site-footer">FlightBooking · part of the unified AERO + FlightBooking system · data from <span class="mono">/api</span> on this server</footer>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/my-trips.js"></script>
+</body>
+</html>

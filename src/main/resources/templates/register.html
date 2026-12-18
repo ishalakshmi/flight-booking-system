@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Create Account – AERO</title><link rel="stylesheet" th:href="@{/css/aero.css}"><link rel="stylesheet" th:href="@{/css/theme.css}"><script th:src="@{/js/theme.js}"></script></head>
+<body>
+<nav class="aero-nav"><a class="brand" th:href="@{/}">AERO<span>✈</span></a><div class="links"><a th:href="@{/}">Home</a><a th:href="@{/flightbooking/index.html}">Book a flight</a><a th:href="@{/login}">Sign In</a><a th:href="@{/register}">Register</a></div></nav>
+<div class="container"><div class="card auth-card">
+    <h2>Create your account</h2>
+    <div th:if="${error}" class="alert alert-error" role="alert" th:text="${error}"></div>
+    <form th:action="@{/register}" method="post" style="display:grid;gap:0.9rem;">
+        <div><label for="username">Username</label><input id="username" name="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9._\-]{3,30}" autocomplete="username" th:value="${username}"><small class="auth-hint">3-30 letters, digits, . _ -</small></div>
+        <div><label for="fullName">Full name</label><input id="fullName" name="fullName" required minlength="2" maxlength="120" autocomplete="name" th:value="${fullName}"></div>
+        <div><label for="email">E-mail</label><input id="email" name="email" type="email" required maxlength="150" autocomplete="email" th:value="${email}"></div>
+        <div><label for="password">Password</label><input id="password" name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password"><small class="auth-hint">At least 8 characters with a letter and a digit</small></div>
+        <div><label for="confirmPassword">Confirm password</label><input id="confirmPassword" name="confirmPassword" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></div>
+        <button class="btn btn-primary" type="submit">Create account</button>
+    </form>
+    <div class="auth-links"><a th:href="@{/login}">Already registered? Sign in</a></div>
+</div></div>
+</body></html>

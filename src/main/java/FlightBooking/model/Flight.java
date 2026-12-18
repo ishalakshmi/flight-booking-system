@@ -15,6 +15,9 @@ public class Flight {
     private int availableSeats;
     private BigDecimal price;
     private String seatLayout;   // Phase 4: e.g. "ABC-DEF"
+    // V5: IATA codes of the source / destination airports (null if the city is not mapped)
+    private String sourceCode;
+    private String destinationCode;
 
     public Flight() {
     }
@@ -100,4 +103,10 @@ public class Flight {
     public void setSeatLayout(String seatLayout) {
         this.seatLayout = seatLayout;
     }
+
+    public String getSourceCode() { return sourceCode; }
+    public void setSourceCode(String sourceCode) { this.sourceCode = sourceCode; }
+
+    public String getDestinationCode() { return destinationCode; }
+    public void setDestinationCode(String destinationCode) { this.destinationCode = destinationCode; }
 }

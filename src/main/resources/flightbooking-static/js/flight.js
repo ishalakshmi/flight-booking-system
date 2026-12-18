@@ -1,35 +1,40 @@
 /*
- * Flight details, seat map and booking – one or several seats under one PNR.
- *   GET  /api/flights/{id}
- *   GET  /api/flights/{id}/seats
- *   POST /api/bookings  { email, phone, flightId, passengers: [ { passengerName, seatNumber }, ... ] }
- * The server books all seats or none (409 if any seat was taken meanwhile).
+ * Flight booking flow: 1 seats → 2 passengers & meals → 3 review → 4 payment.
+ *   GET  /api/flights/{id}, /api/flights/{id}/seats   (seat status from the database)
+ *   GET  /api/pricing                                   (meal prices, tax rate, fee)
+ *   POST /api/checkout/quote                            (server-side total for the review)
+ *   POST /api/checkout { email, phone, flightId, fareCategory, passengers: [ { passengerName, seatNumber, mealPreference } ] }
+ *        fareCategory: REGULAR / STUDENT / ARMED_FORCES / SENIOR – the server looks up the discount itself
+ *        → seats held (PENDING_PAYMENT) + payment opened → payment.html?ref=…
+ * Nothing is confirmed here: the booking is confirmed only after a verified payment.
  */
 (() => {
   const $ = (id) => document.getElementById(id);
   const flightId = queryParam('id');
-  const MAX_SEATS = 9;   // BookingService.MAX_PASSENGERS_PER_BOOKING
+  const MAX_SEATS = 9;
+  const DRAFT_KEY = `fbDraft:${flightId}`;
+
+  const NAME_PATTERN = /^[\p{L}][\p{L} .'-]{1,149}$/u;
+  const EMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+  const PHONE_PATTERN = /^\+?[0-9]{7,15}$/;
 
   const pageAlert = $('page-alert');
   const seatAlert = $('seat-alert');
   const bookingAlert = $('booking-alert');
   const seatmapEl = $('seatmap');
-  const form = $('booking-form');
-  const bookBtn = $('book-btn');
-  const paxFields = $('passenger-fields');
+  const paxForm = $('pax-form');
+  const paxList = $('pax-list');
   const emailEl = $('email');
   const phoneEl = $('phone');
-  const a11y = initValidationA11y(form);
-
-  // Same rules as BookingService (the server re-validates everything).
-  const NAME_PATTERN = /^[\p{L}][\p{L} .'-]{1,149}$/u;
-  const EMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
-  const PHONE_PATTERN = /^\+?[0-9]{7,15}$/;
+  const fareEl = $('fare-category');
+  const a11y = initValidationA11y(paxForm);
 
   let flight = null;
   let seatMap = null;
-  let selectedSeats = [];          // in the order the traveller picked them
-  const names = new Map();         // seat -> typed traveller name (kept while the seat stays selected)
+  let pricing = null;
+  let selected = [];                 // seats in selection order
+  const names = new Map();           // seat -> name
+  const meals = new Map();           // seat -> meal code
   let bookable = false;
 
   if (!flightId || !/^[1-9][0-9]*$/.test(flightId)) {
@@ -38,289 +43,310 @@
     return;
   }
 
-  /* ── validation ──────────────────────────────────────────────────────── */
-  function validateFields() {
-    paxFields.querySelectorAll('input[data-seat]').forEach((el) => {
-      const name = el.value.trim();
-      el.setCustomValidity(!name ? `Name of the traveller in seat ${el.dataset.seat} is required.`
-        : !NAME_PATTERN.test(name) ? "Name must be 2-150 characters: letters, spaces, '.', ''' or '-'." : '');
+  /* ── steps ───────────────────────────────────────────────────────────── */
+  const STEPS = ['seats', 'pax', 'review'];
+  function goTo(step) {
+    STEPS.forEach((s) => { $(`step-${s}`).hidden = s !== step; });
+    const order = ['seats', 'pax', 'review', 'pay'];
+    document.querySelectorAll('#steps li').forEach((li) => {
+      const i = order.indexOf(li.dataset.step);
+      li.classList.toggle('done', i < order.indexOf(step));
+      if (li.dataset.step === step) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
     });
-    const email = emailEl.value.trim();
-    emailEl.setCustomValidity(!email ? 'Email is required.'
-      : !EMAIL_PATTERN.test(email) ? 'Enter a valid email address, e.g. name@example.com.' : '');
-    const phone = phoneEl.value.trim().replace(/[\s()-]/g, '');
-    phoneEl.setCustomValidity(!phone ? 'Phone number is required.'
-      : !PHONE_PATTERN.test(phone) ? "Phone must contain 7-15 digits (optionally starting with '+')." : '');
-    a11y.syncAll();
+    clearAlert(bookingAlert);
+    $('steps').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
-  [emailEl, phoneEl].forEach((el) => el.addEventListener('input', validateFields));
-  paxFields.addEventListener('input', (e) => {
-    if (e.target.dataset.seat) names.set(e.target.dataset.seat, e.target.value);
-    validateFields();
-  });
 
-  /* ── rendering ───────────────────────────────────────────────────────── */
-  const seatInfo = (seatNo) => seatMap?.seats.find((s) => s.seatNumber === seatNo);
+  /* ── flight + seat map ───────────────────────────────────────────────── */
+  const seatInfo = (no) => seatMap?.seats.find((s) => s.seatNumber === no);
 
   function renderFlight() {
     document.title = `${flight.flightNumber} ${flight.source} → ${flight.destination} – FlightBooking`;
     $('flight-title').textContent = `${flight.flightNumber} · ${flight.source} → ${flight.destination}`;
     $('flight-status').innerHTML = flightStatusBadge(flight);
-    const win = Rules.checkinWindow(flight);
     $('flight-details').innerHTML = `
-      <dt>Flight</dt><dd>${esc(flight.flightNumber)}</dd>
       <dt>Route</dt><dd>${esc(flight.source)} → ${esc(flight.destination)}</dd>
       <dt>Departure</dt><dd>${esc(fmt.dateTime(flight.departureTime))}</dd>
       <dt>Arrival</dt><dd>${esc(fmt.dateTime(flight.arrivalTime))}</dd>
       <dt>Duration</dt><dd>${esc(fmt.duration(flight.departureTime, flight.arrivalTime))}</dd>
       <dt>Fare</dt><dd>${esc(fmt.money(flight.price))} per seat</dd>
       <dt>Seats available</dt><dd id="avail-seats">${flight.availableSeats} of ${flight.totalSeats}</dd>
-      <dt>Cabin layout</dt><dd>${esc(flight.seatLayout)} (${esc(flight.seatLayout.replace(/-/g, '').length)} abreast)</dd>
-      <dt>Online check-in</dt><dd>${esc(fmt.dateTime(win.opensAt))} – ${esc(fmt.dateTime(win.closesAt))}</dd>`;
-
+      <dt>Cabin layout</dt><dd>${esc(flight.seatLayout)}</dd>`;
     bookable = !Rules.hasDeparted(flight) && flight.availableSeats > 0;
-    if (Rules.hasDeparted(flight)) {
-      showAlert(bookingAlert, 'warn', `Flight ${flight.flightNumber} has departed. Bookings are closed.`);
-    } else if (flight.availableSeats <= 0) {
-      showAlert(bookingAlert, 'warn', `Flight ${flight.flightNumber} is sold out.`);
-    }
-    [...form.elements].forEach((el) => { el.disabled = !bookable; });
-    renderFare();
-  }
-
-  function renderFare() {
-    const n = selectedSeats.length;
-    $('fare').textContent = !flight ? '—'
-      : n <= 1 ? fmt.money(flight.price)
-      : `${fmt.money(flight.price)} × ${n} = ${fmt.money(Number(flight.price) * n)}`;
+    if (Rules.hasDeparted(flight)) showAlert(bookingAlert, 'warn', `Flight ${flight.flightNumber} has departed. Bookings are closed.`);
+    else if (flight.availableSeats <= 0) showAlert(bookingAlert, 'warn', `Flight ${flight.flightNumber} is sold out.`);
   }
 
   function renderSeatMap() {
     const groups = seatMap.seatLayout.split('-');
     const columns = groups.join('').split('');
-    // grid columns: row label, then each group's seats with an aisle between groups
     const template = ['1.6rem'];
-    const colIndex = {}; // column letter -> grid column (1-based)
+    const colIndex = {};
     let gridCol = 2;
     groups.forEach((g, gi) => {
       if (gi > 0) { template.push('18px'); gridCol++; }
       g.split('').forEach((c) => { template.push('34px'); colIndex[c] = gridCol++; });
     });
     seatmapEl.style.gridTemplateColumns = template.join(' ');
-
-    const typeShort = { WINDOW: 'W', MIDDLE: 'M', AISLE: 'A' };
-    const parts = [];
-    parts.push('<span class="row-label" style="grid-row:1;grid-column:1"></span>');
+    const short = { WINDOW: 'W', MIDDLE: 'M', AISLE: 'A' };
+    const parts = ['<span class="row-label" style="grid-row:1;grid-column:1"></span>'];
     columns.forEach((c) => parts.push(`<span class="col-label" style="grid-row:1;grid-column:${colIndex[c]}">${esc(c)}</span>`));
-    const rowsSeen = new Set();
+    const rows = new Set();
     for (const s of seatMap.seats) {
-      const gridRow = s.row + 1;
-      if (!rowsSeen.has(s.row)) {
-        rowsSeen.add(s.row);
-        parts.push(`<span class="row-label" style="grid-row:${gridRow};grid-column:1">${s.row}</span>`);
-      }
+      const r = s.row + 1;
+      if (!rows.has(s.row)) { rows.add(s.row); parts.push(`<span class="row-label" style="grid-row:${r};grid-column:1">${s.row}</span>`); }
       const booked = s.status === 'BOOKED';
-      const isSel = !booked && selectedSeats.includes(s.seatNumber);
-      const label = `Seat ${s.seatNumber}, ${fmt.seatType(s.seatType)}, ${booked ? 'booked' : 'available'}`;
-      parts.push(`<button type="button" class="seat" style="grid-row:${gridRow};grid-column:${colIndex[s.column]}"
-        data-seat="${esc(s.seatNumber)}" data-type="${esc(s.seatType)}" aria-pressed="${isSel}"
-        aria-label="${esc(label)}" title="${esc(label)}" ${booked || !bookable ? 'disabled' : ''}>${esc(typeShort[s.seatType] || '')}</button>`);
+      const label = `Seat ${s.seatNumber}, ${fmt.seatType(s.seatType)}, ${booked ? 'not available' : 'available'}`;
+      parts.push(`<button type="button" class="seat" style="grid-row:${r};grid-column:${colIndex[s.column]}"
+        data-seat="${esc(s.seatNumber)}" aria-pressed="${!booked && selected.includes(s.seatNumber)}"
+        aria-label="${esc(label)}" title="${esc(label)}" ${booked || !bookable ? 'disabled' : ''}>${esc(short[s.seatType] || '')}</button>`);
     }
     seatmapEl.innerHTML = parts.join('');
-
     const t = seatMap.availableByType || {};
-    $('type-counts').innerHTML = `
-      <span class="badge good">${seatMap.availableSeats} available</span>
-      <span class="badge">${seatMap.bookedSeats} booked</span>
-      <span class="badge info">Window ${t.WINDOW ?? 0}</span>
-      <span class="badge info">Middle ${t.MIDDLE ?? 0}</span>
+    $('type-counts').innerHTML = `<span class="badge good">${seatMap.availableSeats} available</span>
+      <span class="badge">${seatMap.bookedSeats} booked / held</span>
+      <span class="badge info">Window ${t.WINDOW ?? 0}</span><span class="badge info">Middle ${t.MIDDLE ?? 0}</span>
       <span class="badge info">Aisle ${t.AISLE ?? 0}</span>`;
-    const availEl = $('avail-seats');
-    if (availEl) availEl.textContent = `${seatMap.availableSeats} of ${seatMap.totalSeats}`;
+    const av = $('avail-seats');
+    if (av) av.textContent = `${seatMap.availableSeats} of ${seatMap.totalSeats}`;
   }
 
-  /** One name field per selected seat, in selection order. */
-  function renderPassengerFields() {
-    const rows = selectedSeats.map((seat, i) => {
-      const id = `pax-${seat}`;
-      return `<div class="passenger-row">
-        <span class="seat-tag" title="${esc(fmt.seatType(seatInfo(seat)?.seatType))} seat">${esc(seat)}</span>
-        <div class="field" style="margin:0">
-          <label for="${id}" class="visually-hidden">Traveller ${i + 1} full name (seat ${esc(seat)})</label>
-          <input id="${id}" data-seat="${esc(seat)}" autocomplete="${i === 0 ? 'name' : 'off'}" required maxlength="150"
-                 placeholder="Traveller ${i + 1} full name" value="${esc(names.get(seat) || '')}" data-error="${id}-error">
-          <span class="error-msg" id="${id}-error"></span>
-        </div>
-        <button type="button" class="btn secondary small remove" data-remove="${esc(seat)}"
-                aria-label="Remove seat ${esc(seat)}" title="Remove seat ${esc(seat)}">✕</button>
-      </div>`;
-    });
-    paxFields.querySelectorAll('.passenger-row').forEach((r) => r.remove());
-    $('no-passengers').hidden = selectedSeats.length > 0;
-    paxFields.insertAdjacentHTML('beforeend', rows.join(''));
-    paxFields.querySelectorAll('input').forEach((el) => { el.disabled = !bookable; });
+  function renderSelection() {
+    seatmapEl.querySelectorAll('.seat').forEach((b) => b.setAttribute('aria-pressed', String(selected.includes(b.dataset.seat))));
+    $('selected-seats').innerHTML = selected.length
+      ? selected.map((s) => `<span class="seat-chip">${esc(s)} · ${esc(fmt.seatType(seatInfo(s)?.seatType))}</span>`).join('')
+      : '<span class="muted small">None yet – pick seats on the map.</span>';
+    $('ticket-subtotal').textContent = selected.length
+      ? `${fmt.money(flight.price)} × ${selected.length} = ${fmt.money(Number(flight.price) * selected.length)}` : '—';
+    $('to-pax').disabled = !selected.length || !bookable;
+    $('to-pax').textContent = selected.length > 1 ? `Continue with ${selected.length} seats` : 'Continue to passenger details';
   }
 
-  function updateSelection() {
-    const el = $('selected-seat');
-    const n = selectedSeats.length;
-    el.textContent = !n ? 'None – pick seats on the map'
-      : `${n} seat${n > 1 ? 's' : ''}: ` + selectedSeats.map((s) => `${s} (${fmt.seatType(seatInfo(s)?.seatType)})`).join(', ');
-    seatmapEl.querySelectorAll('.seat').forEach((b) => b.setAttribute('aria-pressed', String(selectedSeats.includes(b.dataset.seat))));
-    $('continue-wrap').hidden = !n;
-    if (n) $('continue-link').textContent = `Continue with ${n} seat${n > 1 ? 's' : ''}`;
-    bookBtn.textContent = n > 1 ? `Confirm booking for ${n} travellers` : 'Confirm booking';
-    renderPassengerFields();
-    renderFare();
-  }
-
-  function toggleSeat(seatNo) {
+  function toggleSeat(no) {
     clearAlert(seatAlert);
-    if (selectedSeats.includes(seatNo)) {
-      selectedSeats = selectedSeats.filter((s) => s !== seatNo);
-    } else if (selectedSeats.length >= MAX_SEATS) {
-      showAlert(seatAlert, 'warn', `A booking can contain at most ${MAX_SEATS} seats.`);
-      return;
-    } else if (seatMap && selectedSeats.length >= seatMap.availableSeats) {
-      showAlert(seatAlert, 'warn', 'No more seats are available on this flight.');
-      return;
-    } else {
-      selectedSeats.push(seatNo);
-    }
-    [...names.keys()].forEach((s) => { if (!selectedSeats.includes(s)) names.delete(s); });
-    updateSelection();
+    if (selected.includes(no)) selected = selected.filter((s) => s !== no);
+    else if (selected.length >= MAX_SEATS) return showAlert(seatAlert, 'warn', `A booking can contain at most ${MAX_SEATS} seats.`);
+    else selected.push(no);
+    renderSelection();
+    saveDraft();
   }
-
-  $('continue-link').addEventListener('click', (e) => {
-    e.preventDefault();
-    $('booking-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    paxFields.querySelector('input')?.focus({ preventScroll: true });
-  });
   seatmapEl.addEventListener('click', (e) => {
-    const btn = e.target.closest('.seat');
-    if (btn && !btn.disabled) toggleSeat(btn.dataset.seat);
-  });
-  paxFields.addEventListener('click', (e) => {
-    const seat = e.target.closest('[data-remove]')?.dataset.remove;
-    if (seat) toggleSeat(seat);
+    const b = e.target.closest('.seat');
+    if (b && !b.disabled) toggleSeat(b.dataset.seat);
   });
 
-  /* ── data ────────────────────────────────────────────────────────────── */
-  async function refreshSeats(showSpinner = true) {
-    const btn = $('refresh-seats');
-    if (showSpinner) setBusy(btn, true, 'Refreshing…');
-    try {
-      const [f, map] = await Promise.all([Api.getFlight(flightId), Api.getSeatMap(flightId)]);
-      flight = f;
-      seatMap = map;
-      renderFlight();
-      // selected seats taken meanwhile are dropped, the others are kept
-      const gone = selectedSeats.filter((s) => !seatMap.seats.some((x) => x.seatNumber === s && x.status !== 'BOOKED'));
-      if (gone.length) {
-        showAlert(seatAlert, 'warn', `Seat${gone.length > 1 ? 's' : ''} ${gone.join(', ')} ${gone.length > 1 ? 'are' : 'is'} no longer available. Please choose again.`);
-        selectedSeats = selectedSeats.filter((s) => !gone.includes(s));
-        gone.forEach((s) => names.delete(s));
-      }
-      renderSeatMap();
-      updateSelection();
-    } catch (err) {
-      showAlert(seatAlert, 'error', errorMessage(err));
-    } finally {
-      if (showSpinner) setBusy(btn, false);
-    }
-  }
-  $('refresh-seats').addEventListener('click', () => refreshSeats(true));
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    clearAlert(bookingAlert);
-    if (!selectedSeats.length) {
-      showAlert(bookingAlert, 'error', 'Please select at least one seat on the seat map.');
-      seatmapEl.querySelector('.seat:not([disabled])')?.focus();
-      return;
-    }
-    validateFields();
-    const nameInputs = [...paxFields.querySelectorAll('input[data-seat]')];
-    if (nameInputs.length !== selectedSeats.length) {
-      showAlert(bookingAlert, 'error', 'Each selected seat needs one traveller name.');
-      return;
-    }
-    if (!form.checkValidity()) {
-      form.reportValidity();
-      return;
-    }
-    const payload = {
-      email: emailEl.value.trim(),
-      phone: phoneEl.value.trim(),
-      flightId: Number(flightId),
-      passengers: selectedSeats.map((seat) => ({
-        passengerName: paxFields.querySelector(`input[data-seat="${seat}"]`).value.trim(),
-        seatNumber: seat,
-      })),
-    };
-    setBusy(bookBtn, true, 'Booking…');
-    try {
-      const booking = await Api.createBooking(payload);
-      showConfirmation(booking);
-      selectedSeats = [];
-      names.clear();
-      await refreshSeats(false);
-    } catch (err) {
-      showAlert(bookingAlert, 'error', errorMessage(err) + (err instanceof ApiError && err.status === 409
-        ? ' Nothing was booked.' : ''));
-      if (err instanceof ApiError && err.status === 409) {
-        // a seat was taken by someone else, or flight full/departed: show the current state
-        await refreshSeats(false);
-      }
-    } finally {
-      setBusy(bookBtn, false);
-      if (!bookable) [...form.elements].forEach((el) => { el.disabled = true; });
-    }
-  });
-
-  function showConfirmation(b) {
-    $('booking-card').hidden = true;
-    const box = $('confirmation');
-    box.hidden = false;
-    $('confirm-pnr').textContent = b.pnr;
-    const pax = b.passengers?.length ? b.passengers : [{ passengerName: b.passengerName, seatNumber: b.seatNumber }];
-    $('confirm-details').innerHTML = `
-      <dt>${pax.length > 1 ? `Travellers (${pax.length})` : 'Passenger'}</dt>
-      <dd><ul class="passenger-list">${pax.map((p) =>
-        `<li>${esc(p.passengerName)} – seat <strong>${esc(p.seatNumber)}</strong>${p.seatType ? ` (${esc(fmt.seatType(p.seatType))})` : ''}</li>`).join('')}</ul></dd>
-      <dt>Flight</dt><dd>${esc(flight.flightNumber)} · ${esc(flight.source)} → ${esc(flight.destination)}</dd>
-      <dt>Departure</dt><dd>${esc(fmt.dateTime(flight.departureTime))}</dd>
-      <dt>Total fare</dt><dd>${esc(fmt.money(b.totalFare))}</dd>
-      <dt>Status</dt><dd><span class="badge good">${esc(b.bookingStatus)}</span></dd>
-      <dt>Booking ID</dt><dd>${esc(b.bookingId)}</dd>
-      <dt>Booked at</dt><dd>${esc(fmt.dateTime(b.bookingTime))}</dd>
-      <dt>Email</dt><dd>${esc(b.email)}</dd>`;
-    $('manage-link').href = `booking.html?pnr=${encodeURIComponent(b.pnr)}`;
-    box.focus();
-  }
-
-  $('book-another').addEventListener('click', () => {
-    $('confirmation').hidden = true;
-    $('booking-card').hidden = false;
-    form.reset();
-    clearAlert(bookingAlert);
+  async function loadSeats() {
+    const [f, map] = await Promise.all([Api.getFlight(flightId), Api.getSeatMap(flightId)]);
+    flight = f;
+    seatMap = map;
     renderFlight();
-    updateSelection();
+    const gone = selected.filter((s) => seatInfo(s)?.status === 'BOOKED' || !seatInfo(s));
+    if (gone.length) {
+      selected = selected.filter((s) => !gone.includes(s));
+      showAlert(seatAlert, 'warn', `Seat${gone.length > 1 ? 's' : ''} ${gone.join(', ')} ${gone.length > 1 ? 'are' : 'is'} no longer available. Please choose again.`);
+    }
+    renderSeatMap();
+    renderSelection();
+  }
+  $('refresh-seats').addEventListener('click', async (e) => {
+    setBusy(e.currentTarget, true, 'Refreshing…');
+    try { await loadSeats(); } catch (err) { showAlert(seatAlert, 'error', errorMessage(err)); } finally { setBusy(e.currentTarget, false); }
   });
 
-  /* ── start ───────────────────────────────────────────────────────────── */
+  /* ── step 2: passengers + meals ──────────────────────────────────────── */
+  const mealOptions = () => pricing?.meals || [{ code: 'NONE', name: 'No meal', price: 0 }];
+
+  function renderPassengers() {
+    paxList.innerHTML = selected.map((seat, i) => {
+      const id = `pax-${seat}`;
+      const chosen = meals.get(seat) || 'NONE';
+      return `<fieldset class="pax-form" data-seat="${esc(seat)}">
+        <div class="head"><strong>Traveller ${i + 1}</strong><span class="seat-chip">Seat ${esc(seat)} · ${esc(fmt.seatType(seatInfo(seat)?.seatType))}</span></div>
+        <div class="field">
+          <label for="${id}">Full name</label>
+          <input id="${id}" data-name="${esc(seat)}" required maxlength="150" autocomplete="${i === 0 ? 'name' : 'off'}"
+                 value="${esc(names.get(seat) || '')}" data-error="${id}-err">
+          <span class="error-msg" id="${id}-err"></span>
+        </div>
+        <div class="field">
+          <span class="hint">Meal preference</span>
+          <div class="meal-choice" role="radiogroup" aria-label="Meal for traveller ${i + 1}">
+            ${mealOptions().map((m) => `<label><input type="radio" name="meal-${esc(seat)}" value="${esc(m.code)}"
+              ${m.code === chosen ? 'checked' : ''}><span>${esc(m.name)}${Number(m.price) > 0 ? ` (+${esc(fmt.money(m.price))})` : ''}</span></label>`).join('')}
+          </div>
+        </div>
+      </fieldset>`;
+    }).join('');
+    renderLivePrice();
+  }
+
+  paxList.addEventListener('input', (e) => {
+    if (e.target.dataset.name) { names.set(e.target.dataset.name, e.target.value); validate(false); saveDraft(); }
+  });
+  paxList.addEventListener('change', (e) => {
+    if (e.target.type === 'radio') { meals.set(e.target.name.slice(5), e.target.value); renderLivePrice(); saveDraft(); }
+  });
+  [emailEl, phoneEl].forEach((el) => el.addEventListener('input', () => { validate(false); saveDraft(); }));
+  fareEl.addEventListener('change', () => { renderFareHint(); renderLivePrice(); saveDraft(); });
+
+  /* ── special fares (categories and percentages come from /api/pricing) ─ */
+  const fareCategories = () => pricing?.fareCategories || [];
+  const currentFare = () => fareCategories().find((c) => c.code === fareEl.value) || fareCategories()[0] || { code: 'REGULAR', label: 'Regular', discountPercent: 0 };
+  function renderFareOptions(preferred) {
+    const cats = fareCategories();
+    fareEl.innerHTML = cats.map((c) => `<option value="${esc(c.code)}">${esc(c.label)}${Number(c.discountPercent) > 0
+      ? ` – ${esc(Number(c.discountPercent))}% off base fare` : ''}</option>`).join('');
+    const want = String(preferred || '').toUpperCase();
+    if (cats.some((c) => c.code === want)) fareEl.value = want;
+    renderFareHint();
+  }
+  function renderFareHint() {
+    const c = currentFare();
+    $('fare-category-hint').textContent = (c.eligibilityNote ? c.eligibilityNote + ' ' : '')
+      + 'The discount is a percentage of the base ticket fare only; taxes, meals and fees are not discounted.';
+  }
+
+  /** Client-side preview with the same rules as the server; the server's quote is authoritative. */
+  function localQuote() {
+    const n = selected.length;
+    const ticket = Number(flight.price);
+    const mealTotal = selected.reduce((sum, s) => sum + Number(mealOptions().find((m) => m.code === (meals.get(s) || 'NONE'))?.price || 0), 0);
+    const base = ticket * n;
+    const cat = currentFare();
+    const discount = Math.round(base * Number(cat.discountPercent || 0)) / 100;
+    const tax = Math.round(base * Number(pricing?.taxPercent || 0)) / 100;
+    const fee = Number(pricing?.bookingFee || 0);
+    const lines = [[`Tickets (${n} × ${fmt.money(ticket)})`, base]];
+    if (discount > 0) lines.push([`${cat.label} discount (${Number(cat.discountPercent)}% of base fare)`, -discount]);
+    if (mealTotal > 0) lines.push(['Meals', mealTotal]);
+    if (tax > 0) lines.push([`Taxes (${pricing.taxPercent}% on tickets)`, tax]);
+    if (fee > 0) lines.push(['Booking fee', fee]);
+    return { lines: lines.map(([label, amount]) => ({ label, amount })), total: base - discount + mealTotal + tax + fee };
+  }
+
+  function priceTable(q, totalId) {
+    return `<table class="price-table"><tbody>${q.lines.map((l) => `<tr><td>${esc(l.label)}</td><td class="num">${esc(fmt.money(l.amount))}</td></tr>`).join('')}
+      <tr class="total"><td>Total</td><td class="num" id="${totalId}">${esc(fmt.money(q.total))}</td></tr></tbody></table>`;
+  }
+  function renderLivePrice() { if (flight) $('live-price').innerHTML = priceTable(localQuote(), 'price-total'); }
+
+  function validate(report) {
+    paxList.querySelectorAll('input[data-name]').forEach((el) => {
+      const v = el.value.trim();
+      el.setCustomValidity(!v ? 'Traveller name is required.' : !NAME_PATTERN.test(v) ? "Name: 2-150 letters, spaces, '.', ''' or '-'." : '');
+    });
+    const email = emailEl.value.trim();
+    emailEl.setCustomValidity(!email ? 'Email is required.' : !EMAIL_PATTERN.test(email) ? 'Enter a valid email address.' : '');
+    const phone = phoneEl.value.trim().replace(/[\s()-]/g, '');
+    phoneEl.setCustomValidity(!phone ? 'Phone number is required.' : !PHONE_PATTERN.test(phone) ? 'Phone: 7-15 digits, optional +.' : '');
+    a11y.syncAll();
+    if (report && !paxForm.checkValidity()) { paxForm.reportValidity(); return false; }
+    return paxForm.checkValidity();
+  }
+
+  /* ── step 3: review (server quote) ───────────────────────────────────── */
+  async function showReview() {
+    goTo('review');
+    $('review-body').innerHTML = loadingHtml('Calculating the final price…');
+    try {
+      const q = await Api.quote(flightId, selected.map((s) => meals.get(s) || 'NONE'), fareEl.value);
+      $('review-body').innerHTML = `
+        <dl class="details">
+          <dt>Flight</dt><dd>${esc(flight.flightNumber)} · ${esc(flight.source)} → ${esc(flight.destination)}</dd>
+          <dt>Departure</dt><dd>${esc(fmt.dateTime(flight.departureTime))}</dd>
+          <dt>Contact</dt><dd>${esc(emailEl.value.trim())} · ${esc(phoneEl.value.trim())}</dd>
+          <dt>Fare category</dt><dd>${esc(q.fareCategoryLabel)}${Number(q.discountPercent) > 0 ? ` (${esc(Number(q.discountPercent))}% off the base fare)` : ''}</dd>
+        </dl>
+        <div class="table-wrap"><table><caption class="visually-hidden">Travellers</caption>
+          <thead><tr><th>Traveller</th><th>Seat</th><th>Meal</th></tr></thead>
+          <tbody>${selected.map((s) => `<tr><td>${esc(names.get(s).trim())}</td><td>${esc(s)} (${esc(fmt.seatType(seatInfo(s)?.seatType))})</td>
+            <td>${esc(fmtMeal(meals.get(s) || 'NONE'))}</td></tr>`).join('')}</tbody></table></div>
+        <h3 style="margin-top:1rem">Price breakdown</h3>
+        ${priceTable(q, 'review-total')}
+        ${Number(q.discountAmount) > 0 ? `<p class="small muted" id="review-fare-summary">Original base fare ${esc(fmt.money(q.baseFare))} ·
+          ${esc(q.fareCategoryLabel)} discount ${esc(fmt.money(q.discountAmount))} · taxes ${esc(fmt.money(q.taxTotal))} ·
+          final payable ${esc(fmt.money(q.total))}</p>` : ''}
+        <p class="hint" style="margin-top:.5rem">After you confirm, the seats are held for ${esc(pricing?.holdMinutes ?? 10)} minutes while you pay.
+          The booking is confirmed only after the payment is verified.</p>`;
+    } catch (err) {
+      $('review-body').innerHTML = '';
+      showAlert(bookingAlert, 'error', errorMessage(err));
+    }
+  }
+
+  async function confirmAndPay(e) {
+    const btn = e.currentTarget;
+    clearAlert(bookingAlert);
+    const me = await meReady;
+    if (!me.authenticated) {
+      saveDraft('review');
+      showAlert(bookingAlert, 'info', 'Please sign in or create an account to pay. Your selection is kept.');
+      location.href = signInUrl(location.search.includes('resume=1') ? '' : '&resume=1');
+      return;
+    }
+    setBusy(btn, true, 'Holding your seats…');
+    try {
+      const payment = await Api.checkout({
+        email: emailEl.value.trim(), phone: phoneEl.value.trim(), flightId: Number(flightId), fareCategory: fareEl.value || 'REGULAR',
+        passengers: selected.map((s) => ({ passengerName: names.get(s).trim(), seatNumber: s, mealPreference: meals.get(s) || 'NONE' })),
+      });
+      sessionStorage.removeItem(DRAFT_KEY);
+      location.href = `payment.html?ref=${encodeURIComponent(payment.reference)}`;
+    } catch (err) {
+      setBusy(btn, false);
+      if (err instanceof ApiError && err.status === 409) {
+        // another traveller took a seat first: refresh the map from the database and go back to seat choice
+        await loadSeats();
+        goTo('seats');
+        showAlert(seatAlert, 'error', errorMessage(err) + ' Nothing was booked – please choose again.');
+      } else {
+        showAlert(bookingAlert, 'error', errorMessage(err));
+      }
+    }
+  }
+
+  /* ── draft (survives the sign-in round trip) ─────────────────────────── */
+  function saveDraft(step) {
+    try {
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ selected, names: [...names], meals: [...meals],
+        email: emailEl.value, phone: phoneEl.value, fareCategory: fareEl.value || null, step: step || null }));
+    } catch { /* storage unavailable */ }
+  }
+  function loadDraft() {
+    try {
+      const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null');
+      if (!d) return null;
+      selected = d.selected || [];
+      (d.names || []).forEach(([k, v]) => names.set(k, v));
+      (d.meals || []).forEach(([k, v]) => meals.set(k, v));
+      emailEl.value = d.email || '';
+      phoneEl.value = d.phone || '';
+      return d;
+    } catch { return null; }
+  }
+
+  /* ── wiring ──────────────────────────────────────────────────────────── */
+  $('to-pax').addEventListener('click', () => { renderPassengers(); goTo('pax'); paxList.querySelector('input')?.focus(); });
+  $('back-seats').addEventListener('click', () => goTo('seats'));
+  $('back-pax').addEventListener('click', () => { renderPassengers(); goTo('pax'); });
+  paxForm.addEventListener('submit', (e) => { e.preventDefault(); if (validate(true)) { saveDraft(); showReview(); } });
+  $('confirm-pay').addEventListener('click', confirmAndPay);
+
   (async () => {
     try {
-      const [f, map] = await Promise.all([Api.getFlight(flightId), Api.getSeatMap(flightId)]);
-      flight = f;
-      seatMap = map;
-      renderFlight();
-      renderSeatMap();
-      updateSelection();
+      const draft = loadDraft();
+      [pricing] = await Promise.all([Api.pricing(), loadSeats()]);
+      // category from the draft, else from the home-page search (?fare=STUDENT)
+      renderFareOptions(draft?.fareCategory || queryParam('fare'));
       $('content').hidden = false;
+      if (draft && selected.length && queryParam('resume') === '1') {
+        renderPassengers();
+        if (validate(false)) showReview(); else goTo('pax');
+      } else {
+        goTo('seats');
+      }
     } catch (err) {
-      showAlert(pageAlert, 'error', err instanceof ApiError && err.status === 404
-        ? `Flight ${flightId} was not found.` : errorMessage(err));
+      showAlert(pageAlert, 'error', err instanceof ApiError && err.status === 404 ? `Flight ${flightId} was not found.` : errorMessage(err));
     } finally {
       $('page-loading').hidden = true;
     }

@@ -18,7 +18,6 @@ import org.springframework.web.context.WebApplicationContext;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -47,7 +46,7 @@ class AeroGroupBookingTests {
     private MockMvc mvc;
 
     @BeforeEach
-    void setUp() {
+    public void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     }
 
@@ -163,12 +162,12 @@ class AeroGroupBookingTests {
 
         byte[] pdf = mvc.perform(get("/boarding-pass/" + pnr + "/pdf").with(user("ganesh").roles("USER"))).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsByteArray();
-        PdfReader reader = new PdfReader(pdf);
-        assertThat(reader.getNumberOfPages()).isEqualTo(2);
-        PdfTextExtractor ex = new PdfTextExtractor(reader);
-        assertThat(ex.getTextFromPage(1)).contains("Pdf Lead", seats[0], "BG-" + pnr + "-01", "(1/2)");
-        assertThat(ex.getTextFromPage(2)).contains("Pdf Second", seats[1], "BG-" + pnr + "-02", "(2/2)");
-        reader.close();
+        try (PdfReader reader = new PdfReader(pdf)) {
+            assertThat(reader.getNumberOfPages()).isEqualTo(2);
+            PdfTextExtractor ex = new PdfTextExtractor(reader);
+            assertThat(ex.getTextFromPage(1)).contains("Pdf Lead", seats[0], "BG-" + pnr + "-01", "(1/2)");
+            assertThat(ex.getTextFromPage(2)).contains("Pdf Second", seats[1], "BG-" + pnr + "-02", "(2/2)");
+        }
 
         mvc.perform(get("/boarding-pass/" + pnr).with(user("ganesh").roles("USER"))).andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Pdf Lead, Pdf Second")));

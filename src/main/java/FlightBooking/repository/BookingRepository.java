@@ -51,6 +51,15 @@ public class BookingRepository {
         b.setCancelledAt(toLocalDateTime(rs.getTimestamp("cancelled_at")));
         b.setCheckinTime(toLocalDateTime(rs.getTimestamp("checkin_time")));
         b.setTotalFare(rs.getBigDecimal("total_fare"));
+        b.setUserAccount(rs.getString("user_account"));
+        b.setHoldExpiresAt(toLocalDateTime(rs.getTimestamp("hold_expires_at")));
+        b.setBaseFare(rs.getBigDecimal("base_fare"));
+        b.setMealTotal(rs.getBigDecimal("meal_total"));
+        b.setTaxTotal(rs.getBigDecimal("tax_total"));
+        b.setFeeTotal(rs.getBigDecimal("fee_total"));
+        b.setFareCategory(rs.getString("fare_category"));
+        b.setDiscountPercent(rs.getBigDecimal("discount_percent"));
+        b.setDiscountAmount(rs.getBigDecimal("discount_amount"));
         return b;
     };
 
@@ -63,6 +72,10 @@ public class BookingRepository {
         p.setSeatNumber(rs.getString("seat_number"));
         p.setCheckinStatus(rs.getString("checkin_status"));
         p.setCheckinTime(toLocalDateTime(rs.getTimestamp("checkin_time")));
+        p.setMealPreference(rs.getString("meal_preference"));
+        p.setMealPrice(rs.getBigDecimal("meal_price"));
+        p.setBoardingToken(rs.getString("boarding_token"));
+        p.setBoardedAt(toLocalDateTime(rs.getTimestamp("boarded_at")));
         return p;
     };
 
@@ -98,6 +111,15 @@ public class BookingRepository {
                 ? booking.getCheckinStatus() : "NOT_CHECKED_IN");
         params.put("pnr", booking.getPnr());
         params.put("total_fare", booking.getTotalFare());
+        params.put("user_account", booking.getUserAccount());
+        params.put("hold_expires_at", booking.getHoldExpiresAt() == null ? null : Timestamp.valueOf(booking.getHoldExpiresAt()));
+        params.put("base_fare", booking.getBaseFare());
+        params.put("meal_total", booking.getMealTotal());
+        params.put("tax_total", booking.getTaxTotal());
+        params.put("fee_total", booking.getFeeTotal());
+        params.put("fare_category", booking.getFareCategory());
+        params.put("discount_percent", booking.getDiscountPercent());
+        params.put("discount_amount", booking.getDiscountAmount());
         Number key = insert.executeAndReturnKey(params);
         return key.longValue();
     }
@@ -162,6 +184,8 @@ public class BookingRepository {
         params.put("passenger_name", p.getPassengerName());
         params.put("seat_number", p.getSeatNumber());
         params.put("checkin_status", "NOT_CHECKED_IN");
+        params.put("meal_preference", p.getMealPreference() == null ? "NONE" : p.getMealPreference());
+        params.put("meal_price", p.getMealPrice() == null ? java.math.BigDecimal.ZERO : p.getMealPrice());
         return passengerInsert.executeAndReturnKey(params).longValue();
     }
 
@@ -210,6 +234,58 @@ public class BookingRepository {
                 "SELECT COUNT(*) FROM passengers WHERE booking_id = ? AND checkin_status = 'NOT_CHECKED_IN'",
                 Integer.class, bookingId);
         return n == null ? 0 : n;
+    }
+
+    // ── online checkout / payment holds ──────────────────────────────────────
+
+    /** PENDING_PAYMENT -> CONFIRMED. Returns rows updated (0 when not pending any more). */
+    /**
+     * PENDING_PAYMENT -> CONFIRMED and issue the PNR (a hold created before V4
+     * keeps the PNR it already has). Returns rows updated (0 when not pending any more).
+     */
+    public int markConfirmedFromPending(Long bookingId, String newPnr) {
+        return jdbc.update("UPDATE bookings SET booking_status = 'CONFIRMED', hold_expires_at = NULL, " +
+                "pnr = COALESCE(pnr, ?) WHERE booking_id = ? AND booking_status = 'PENDING_PAYMENT'", newPnr, bookingId);
+    }
+
+    /** PENDING_PAYMENT -> EXPIRED. Returns rows updated (0 when not pending any more). */
+    public int markExpiredFromPending(Long bookingId) {
+        return jdbc.update("UPDATE bookings SET booking_status = 'EXPIRED' " +
+                "WHERE booking_id = ? AND booking_status = 'PENDING_PAYMENT'", bookingId);
+    }
+
+    /** Extends a seat hold (never shortens it). */
+    public int extendHold(Long bookingId, LocalDateTime until) {
+        return jdbc.update("UPDATE bookings SET hold_expires_at = ? WHERE booking_id = ? " +
+                "AND booking_status = 'PENDING_PAYMENT' AND (hold_expires_at IS NULL OR hold_expires_at < ?)",
+                Timestamp.valueOf(until), bookingId, Timestamp.valueOf(until));
+    }
+
+    /** IDs of seat holds whose payment window has passed. */
+    public List<Long> findExpiredHolds(LocalDateTime now) {
+        return jdbc.queryForList("SELECT booking_id FROM bookings WHERE booking_status = 'PENDING_PAYMENT' " +
+                "AND hold_expires_at IS NOT NULL AND hold_expires_at <= ?", Long.class, Timestamp.valueOf(now));
+    }
+
+    public List<Booking> findByUserAccount(String username) {
+        return jdbc.query("SELECT * FROM bookings WHERE user_account = ? ORDER BY booking_time DESC, booking_id DESC",
+                rowMapper, username);
+    }
+
+    public Optional<String> findOwnerByPnr(String pnr) {
+        return jdbc.query("SELECT user_account FROM bookings WHERE pnr = ?",
+                (rs, i) -> rs.getString(1), pnr == null ? "" : pnr.trim().toUpperCase()).stream().filter(java.util.Objects::nonNull).findFirst();
+    }
+
+    public Optional<String> findOwnerById(Long bookingId) {
+        return jdbc.query("SELECT user_account FROM bookings WHERE booking_id = ?",
+                (rs, i) -> rs.getString(1), bookingId).stream().filter(java.util.Objects::nonNull).findFirst();
+    }
+
+    /** Issues a boarding token once per passenger (kept if already issued). */
+    public void issueBoardingToken(Long passengerId, String token) {
+        jdbc.update("UPDATE passengers SET boarding_token = ? WHERE passenger_id = ? AND boarding_token IS NULL",
+                token, passengerId);
     }
 
     private static LocalDateTime toLocalDateTime(Timestamp ts) {

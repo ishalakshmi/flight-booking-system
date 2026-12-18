@@ -55,7 +55,7 @@ class MultiSeatBookingTests {
     private MockMvc mvc;
 
     @BeforeEach
-    void setUp() {
+    public void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).build();
     }
 
@@ -137,8 +137,11 @@ class MultiSeatBookingTests {
         assertThat((Integer) JsonPath.read(body, "$.passengerCount")).isEqualTo(n);
         List<String> returnedSeats = JsonPath.read(body, "$.passengers[*].seatNumber");
         assertThat(returnedSeats).containsExactlyElementsOf(seats);
+        // tickets 1500 x n + 5 % tax on tickets (flightbooking.pricing.tax-percent), no meals
         assertThat(new BigDecimal(JsonPath.read(body, "$.totalFare").toString()))
-                .isEqualByComparingTo(BigDecimal.valueOf(1500L * n));
+                .isEqualByComparingTo(BigDecimal.valueOf(1575L * n));
+        assertThat(new BigDecimal(JsonPath.read(body, "$.baseFare").toString())).isEqualByComparingTo(BigDecimal.valueOf(1500L * n));
+        assertThat(new BigDecimal(JsonPath.read(body, "$.taxTotal").toString())).isEqualByComparingTo(BigDecimal.valueOf(75L * n));
         assertThat((String) JsonPath.read(body, "$.seatNumber")).isEqualTo("B1");          // lead passenger
         assertThat((String) JsonPath.read(body, "$.passengerName")).isEqualTo("Traveller A");
 
@@ -172,7 +175,7 @@ class MultiSeatBookingTests {
                 .andExpect(jsonPath("$.seatNumber").value("A7"))
                 .andExpect(jsonPath("$.passengerCount").value(1))
                 .andExpect(jsonPath("$.passengers[0].passengerName").value("Solo Flyer"))
-                .andExpect(jsonPath("$.totalFare").value(1500.0));
+                .andExpect(jsonPath("$.totalFare").value(1575.0));   // 1500 + 5 % tax
         assertThat(passengersOn(flightId)).isEqualTo(1);
     }
 
@@ -460,7 +463,7 @@ class MultiSeatBookingTests {
         mvc.perform(get("/api/admin/bookings").param("limit", "500"))
                 .andExpect(jsonPath("$[?(@.pnr=='" + pnr + "')].passengerCount", contains(4)))
                 .andExpect(jsonPath("$[?(@.pnr=='" + pnr + "')].seatNumbers", contains("A6, B6, C6, D6")))
-                .andExpect(jsonPath("$[?(@.pnr=='" + pnr + "')].totalFare", contains(4800.0)));
+                .andExpect(jsonPath("$[?(@.pnr=='" + pnr + "')].totalFare", contains(5040.0)));
     }
 
     @Test

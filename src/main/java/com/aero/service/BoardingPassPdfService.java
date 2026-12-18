@@ -41,10 +41,12 @@ public class BoardingPassPdfService {
 
     private final JdbcTemplate jdbc;
     private final QrCodeService qrCodeService;
+    private final PublicUrlService publicUrls;
 
-    public BoardingPassPdfService(JdbcTemplate jdbc, QrCodeService qrCodeService) {
+    public BoardingPassPdfService(JdbcTemplate jdbc, QrCodeService qrCodeService, PublicUrlService publicUrls) {
         this.jdbc = jdbc;
         this.qrCodeService = qrCodeService;
+        this.publicUrls = publicUrls;
     }
 
     /**
@@ -85,7 +87,8 @@ public class BoardingPassPdfService {
             doc.addTitle("AERO boarding pass " + b.get("PNR"));
             doc.addAuthor("AERO Airways");
             doc.open();
-            byte[] qrPng = qrCodeService.generateQrPng((String) b.get("QR_TOKEN"), 360);
+            // the verification URL, so a phone camera opens the ticket verification page
+            byte[] qrPng = qrCodeService.generateQrPng(publicUrls.ticketVerificationUrl((String) b.get("QR_TOKEN")), 360);
             for (int i = 0; i < passengers.size(); i++) {
                 if (i > 0) doc.newPage();
                 writePass(doc, b, passengers.get(i), qrPng, i + 1, passengers.size());

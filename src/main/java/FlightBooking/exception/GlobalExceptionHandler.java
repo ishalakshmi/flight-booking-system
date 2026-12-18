@@ -91,6 +91,13 @@ public class GlobalExceptionHandler {
                 "The request conflicts with existing data (for example a seat that was just taken). Please retry.");
     }
 
+    // 400 – a payment signature / provider check failed (details are logged only)
+    @ExceptionHandler(SecurityException.class)
+    public ResponseEntity<Map<String, Object>> handleVerification(SecurityException ex) {
+        log.warn("Verification failed: {}", ex.getMessage());
+        return error(HttpStatus.BAD_REQUEST, "Payment verification failed.");
+    }
+
     // 429 – rate limit exceeded
     @ExceptionHandler(TooManyRequestsException.class)
     public ResponseEntity<Map<String, Object>> handleTooMany(TooManyRequestsException ex) {

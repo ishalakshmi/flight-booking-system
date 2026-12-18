@@ -4,6 +4,8 @@ import com.aero.model.BookingSummary;
 import com.aero.model.Flight;
 import com.aero.repository.FlightRepository;
 import com.aero.service.BookingService;
+import com.aero.service.FlightSearchService;
+import FlightBooking.service.FareCategoryService;
 import com.aero.service.QrCodeService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -25,22 +27,34 @@ public class AeroController {
     private final BookingService bookingService;
     private final QrCodeService qrService;
     private final JdbcTemplate jdbc;
+    private final FlightSearchService flightSearch;
+    private final FareCategoryService fareCategories;
+    private final com.aero.service.PublicUrlService publicUrls;
 
     @Value("${aero.google-maps.api-key:}")
     private String googleMapsApiKey;
 
     public AeroController(FlightRepository flightRepo, BookingService bookingService,
-                          QrCodeService qrService, JdbcTemplate jdbc) {
+                          QrCodeService qrService, JdbcTemplate jdbc,
+                          FlightSearchService flightSearch, FareCategoryService fareCategories,
+                          com.aero.service.PublicUrlService publicUrls) {
         this.flightRepo = flightRepo;
         this.bookingService = bookingService;
         this.qrService = qrService;
         this.jdbc = jdbc;
+        this.flightSearch = flightSearch;
+        this.fareCategories = fareCategories;
+        this.publicUrls = publicUrls;
     }
 
     @GetMapping("/")
     public String home(Model model) {
-        model.addAttribute("flights", flightRepo.findAll());
+        // Upcoming flights of both catalogues, straight from the database (departed ones excluded).
+        List<FlightSearchService.Result> upcoming = flightSearch.search(null, null, null, 1, null, LocalDateTime.now());
+        model.addAttribute("flights", upcoming.size() > 6 ? upcoming.subList(0, 6) : upcoming);
         model.addAttribute("meals", flightRepo.findAllMeals());
+        model.addAttribute("airports", flightSearch.airports());
+        model.addAttribute("fareCategories", fareCategories.active());
         return "index";
     }
 
@@ -49,6 +63,11 @@ public class AeroController {
         return "login";
     }
 
+    /**
+     * Unified search: AERO and FlightBooking flights by airport code. FROM/TO
+     * accept an airport code (the home-page lists send one), a city name or
+     * "CODE – City". Validated here as well as in the browser.
+     */
     @GetMapping("/flights/search")
     public String searchFlights(
             @RequestParam(required = false) String origin,
@@ -56,36 +75,100 @@ public class AeroController {
             @RequestParam(required = false) String departureDate,
             @RequestParam(required = false) String returnDate,
             @RequestParam(defaultValue = "ONE_WAY") String tripType,
-            @RequestParam(defaultValue = "1") int travellers,
+            @RequestParam(defaultValue = "1") String travellers,
             @RequestParam(defaultValue = "ECONOMY") String cabinClass,
+            @RequestParam(required = false) String fareCategory,
             Model model) {
 
-        LocalDate parsedDepartureDate = null;
-        if (departureDate != null && !departureDate.isBlank()) {
+        List<String> errors = new java.util.ArrayList<>();
+        boolean roundTrip = "ROUND_TRIP".equalsIgnoreCase(tripType);
+
+        String originCode = blank(origin) ? null : flightSearch.resolveAirport(origin);
+        String destinationCode = blank(destination) ? null : flightSearch.resolveAirport(destination);
+        if (!blank(origin) && originCode == null) errors.add("Unknown departure airport: " + origin.trim() + ".");
+        if (!blank(destination) && destinationCode == null) errors.add("Unknown arrival airport: " + destination.trim() + ".");
+        if (originCode != null && originCode.equals(destinationCode)) {
+            errors.add("Departure and arrival airports must be different.");
+        }
+
+        int pax = 1;
+        try {
+            pax = Integer.parseInt(travellers.trim());
+        } catch (NumberFormatException e) {
+            errors.add("Travellers must be a number between 1 and 9.");
+        }
+        if (pax < 1 || pax > 9) {
+            errors.add("Travellers must be between 1 and 9.");
+            pax = Math.max(1, Math.min(9, pax));
+        }
+
+        LocalDate today = LocalDate.now();
+        LocalDate depart = parseDate(departureDate, "departure", errors);
+        LocalDate ret = roundTrip ? parseDate(returnDate, "return", errors) : null;
+        if (depart != null && depart.isBefore(today)) errors.add("The departure date cannot be in the past.");
+        if (roundTrip && ret == null && !errors.stream().anyMatch(e -> e.contains("return"))) {
+            errors.add("Choose a return date for a round trip.");
+        }
+        if (roundTrip && ret != null && depart != null && ret.isBefore(depart)) {
+            errors.add("The return date cannot be before the departure date.");
+        }
+
+        String fare = null;
+        if (!blank(fareCategory)) {
             try {
-                parsedDepartureDate = LocalDate.parse(departureDate);
-            } catch (DateTimeParseException e) {
-                model.addAttribute("searchError", "Please select a valid departure date.");
+                fare = fareCategories.resolve(fareCategory).code();
+            } catch (IllegalArgumentException e) {
+                errors.add(e.getMessage());
             }
         }
 
-        List<Flight> flights = flightRepo.search(origin, destination, parsedDepartureDate);
-        model.addAttribute("flights", flights);
-        model.addAttribute("origin", origin);
-        model.addAttribute("destination", destination);
+        List<FlightSearchService.Result> outbound = List.of();
+        List<FlightSearchService.Result> inbound = List.of();
+        if (errors.isEmpty()) {
+            LocalDateTime now = LocalDateTime.now();
+            outbound = flightSearch.search(originCode, destinationCode, depart, pax, fare, now);
+            if (roundTrip) {
+                inbound = flightSearch.search(destinationCode, originCode, ret, pax, fare, now);
+            }
+        }
+
+        model.addAttribute("flights", outbound);
+        model.addAttribute("returnFlights", inbound);
+        model.addAttribute("searchErrors", errors);
+        model.addAttribute("origin", originCode != null ? originCode : origin);
+        model.addAttribute("destination", destinationCode != null ? destinationCode : destination);
         model.addAttribute("departureDate", departureDate);
-        model.addAttribute("returnDate", returnDate);
-        model.addAttribute("tripType", tripType);
-        model.addAttribute("travellers", travellers);
+        model.addAttribute("returnDate", roundTrip ? returnDate : null);
+        model.addAttribute("tripType", roundTrip ? "ROUND_TRIP" : "ONE_WAY");
+        model.addAttribute("travellers", pax);
         model.addAttribute("cabinClass", cabinClass);
+        model.addAttribute("fareCategory", fare == null ? FareCategoryService.REGULAR : fare);
+        model.addAttribute("fareCategories", fareCategories.active());
+        model.addAttribute("airports", flightSearch.airports());
         model.addAttribute("searchPerformed", true);
         return "flights";
     }
 
+    private static boolean blank(String s) {
+        return s == null || s.isBlank();
+    }
+
+    private static LocalDate parseDate(String value, String which, List<String> errors) {
+        if (blank(value)) return null;
+        try {
+            return LocalDate.parse(value.trim());
+        } catch (DateTimeParseException e) {
+            errors.add("Please select a valid " + which + " date.");
+            return null;
+        }
+    }
+
     @GetMapping("/flights/{id}/book")
-    public String bookForm(@PathVariable Long id, Model model) {
+    public String bookForm(@PathVariable Long id, @RequestParam(required = false) String fare, Model model) {
         Flight flight = flightRepo.findById(id).orElseThrow();
         model.addAttribute("flight", flight);
+        model.addAttribute("fareCategories", fareCategories.active());
+        model.addAttribute("selectedFare", fare == null ? FareCategoryService.REGULAR : fare.trim().toUpperCase(java.util.Locale.ROOT));
         model.addAttribute("occupiedSeats", flightRepo.findOccupiedSeats(id));
         model.addAttribute("meals", flightRepo.findAllMeals());
         return "book";
@@ -101,6 +184,7 @@ public class AeroController {
     public String submitBooking(@PathVariable Long id,
                                 @RequestParam String contactEmail,
                                 @RequestParam(defaultValue = "ECONOMY") String travelClass,
+                                @RequestParam(required = false) String fareCategory,
                                 jakarta.servlet.http.HttpServletRequest request,
                                 Authentication auth,
                                 RedirectAttributes ra) {
@@ -135,12 +219,12 @@ public class AeroController {
                         parseInt(at(extraBaggageKgs, i), "Extra baggage must be a whole number for passenger " + (i + 1) + ".")));
             }
             String pnr = bookingService.createGroupBooking(id, auth == null ? null : auth.getName(),
-                    contactEmail, passengers, travelClass);
+                    contactEmail, passengers, travelClass, fareCategory);
             ra.addFlashAttribute("success",
                     "Group booking confirmed for " + n + " passenger(s). Your PNR is " + pnr);
             return "redirect:/my-trips";
 
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             ra.addFlashAttribute("error",
                     e.getMessage() == null ? "Booking failed. Please try again." : e.getMessage());
             return "redirect:/flights/" + id + "/book";
@@ -185,7 +269,7 @@ public class AeroController {
             bookingService.checkIn(pnr, LocalDateTime.now());
             ra.addFlashAttribute("success",
                     "Check-in complete! Boarding pass and baggage tag updated.");
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             ra.addFlashAttribute("error", e.getMessage());
         }
         return "redirect:/my-trips";
@@ -200,7 +284,7 @@ public class AeroController {
             if (!bookingService.canAccess(pnr, auth)) throw new IllegalArgumentException(NOT_FOUND);
             bookingService.cancelBooking(pnr, reason);
             ra.addFlashAttribute("success", "Booking " + pnr + " cancelled and seat released.");
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             ra.addFlashAttribute("error", e.getMessage());
         }
         return "redirect:/my-trips";
@@ -215,9 +299,11 @@ public class AeroController {
         BookingSummary booking = bookingService.findByPnr(pnr).orElseThrow(() ->
                 new org.springframework.web.server.ResponseStatusException(
                         org.springframework.http.HttpStatus.NOT_FOUND, NOT_FOUND));
-        String qrContent = booking.qrToken() != null ? booking.qrToken() : "PENDING-" + booking.pnr();
+        // checked in: the QR opens the ticket verification page; before check-in it is only a placeholder
+        String qrContent = booking.qrToken() != null ? publicUrls.ticketVerificationUrl(booking.qrToken())
+                : "PENDING-" + booking.pnr();
         model.addAttribute("booking", booking);
-        model.addAttribute("qrBase64", qrService.generateQrBase64(qrContent, 200));
+        model.addAttribute("qrBase64", qrService.generateQrBase64(qrContent, 240));
         return "boarding-pass";
     }
 

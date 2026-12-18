@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Flight details – FlightBooking</title>
   <link rel="stylesheet" href="css/app.css">
+  <script src="/js/theme.js"></script>
 </head>
 <body data-page="flights">
   <header class="site-header">
@@ -13,10 +14,14 @@
       <nav class="nav" aria-label="Main">
         <a href="index.html" data-page="flights">Flights</a>
         <a href="booking.html" data-page="booking">Manage booking</a>
-        <a href="admin.html" data-page="admin">Admin</a>
-        <a href="manifest.html" data-page="manifest">Manifest</a>
+        <a href="my-trips.html" data-page="my-trips">My trips</a>
+        <a href="admin.html" data-page="admin" data-admin-only hidden>Admin</a>
+        <a href="admin-manage.html" data-page="admin-manage" data-admin-only hidden>Manage</a>
+        <a href="manifest.html" data-page="manifest" data-admin-only hidden>Manifest</a>
+        <a href="scanner.html" data-page="scanner" data-admin-only hidden>QR scanner</a>
         <a href="/">AERO home</a>
       </nav>
+      <span class="account" id="account" aria-live="polite"></span>
     </div>
   </header>
 
@@ -38,7 +43,16 @@
         <dl class="details" id="flight-details"></dl>
       </section>
 
-      <div class="grid-2">
+      <ol class="steps" id="steps" aria-label="Booking steps">
+        <li data-step="seats">1 · Seats</li>
+        <li data-step="pax">2 · Passengers &amp; meals</li>
+        <li data-step="review">3 · Review</li>
+        <li data-step="pay">4 · Payment</li>
+      </ol>
+      <div id="booking-alert" class="alert" hidden></div>
+
+      <!-- STEP 1: seats -->
+      <div class="grid-2" id="step-seats">
         <section class="card" aria-labelledby="seatmap-heading">
           <div class="page-title" style="margin-bottom:.5rem">
             <h2 id="seatmap-heading" style="margin:0">Choose your seats</h2>
@@ -47,32 +61,40 @@
           <div class="type-counts small" id="type-counts"></div>
           <div class="legend" aria-hidden="true">
             <span><span class="swatch free"></span>Available</span>
-            <span><span class="swatch booked"></span>Booked</span>
+            <span><span class="swatch booked"></span>Booked / held</span>
             <span><span class="swatch selected"></span>Your selection</span>
-            <span>W = window · M = middle · A = aisle (hover a seat for details)</span>
+            <span>W = window · M = middle · A = aisle</span>
           </div>
-          <p class="small muted" style="margin:.25rem 0 .5rem">Select one seat per traveller – up to 9 seats in one booking.</p>
+          <p class="small muted" style="margin:.25rem 0 .5rem">Select one seat per traveller – up to 9 seats in one booking. Seat status comes live from the booking database.</p>
           <div id="seat-alert" class="alert" hidden></div>
-          <p class="mobile-only" id="continue-wrap" hidden><a class="btn block" href="#booking-card" id="continue-link">Continue to passenger details</a></p>
           <div class="seatmap-scroll">
             <div id="seatmap" class="seatmap" role="group" aria-label="Seat map"></div>
           </div>
         </section>
-
         <aside class="sticky">
-          <section class="card" id="booking-card" aria-labelledby="booking-heading">
-            <h2 id="booking-heading">Passenger details</h2>
-            <div id="booking-alert" class="alert" hidden></div>
-            <form id="booking-form" novalidate>
-              <div class="field">
-                <span class="hint">Selected seats</span>
-                <strong id="selected-seat" aria-live="polite">None – pick seats on the map</strong>
-              </div>
-              <fieldset id="passenger-fields" class="passenger-fields">
-                <legend class="hint">Traveller names (one per seat)</legend>
-                <p class="small muted" id="no-passengers">Pick a seat to add a traveller.</p>
-              </fieldset>
-              <h3 class="hint" style="margin:.75rem 0 .25rem">Contact for this booking</h3>
+          <section class="card" aria-labelledby="sel-heading">
+            <h2 id="sel-heading">Selected seats</h2>
+            <div class="seat-summary" id="selected-seats" aria-live="polite"><span class="muted small">None yet – pick seats on the map.</span></div>
+            <p class="small" style="margin-top:.75rem">Tickets: <strong id="ticket-subtotal">—</strong></p>
+            <button class="btn block" type="button" id="to-pax" disabled>Continue to passenger details</button>
+          </section>
+        </aside>
+      </div>
+
+      <!-- STEP 2: passengers + meals -->
+      <div class="grid-2" id="step-pax" hidden>
+        <section class="card" aria-labelledby="pax-heading">
+          <h2 id="pax-heading">Passenger details and meals</h2>
+          <form id="pax-form" novalidate>
+            <div id="pax-list"></div>
+            <h3 style="margin-top:1rem">Fare category</h3>
+            <div class="field">
+              <label for="fare-category">Special fare (applies to the whole booking)</label>
+              <select id="fare-category" name="fareCategory" aria-describedby="fare-category-hint"></select>
+              <span class="hint" id="fare-category-hint">The discount is a percentage of the base ticket fare only; taxes, meals and fees are not discounted.</span>
+            </div>
+            <h3 style="margin-top:1rem">Contact for this booking</h3>
+            <div class="form-row">
               <div class="field">
                 <label for="email">Email</label>
                 <input id="email" name="email" type="email" autocomplete="email" required maxlength="255" data-error="email-error">
@@ -84,28 +106,31 @@
                 <span class="hint">7–15 digits, optionally starting with +</span>
                 <span class="error-msg" id="phone-error"></span>
               </div>
-              <div class="field">
-                <span class="hint">Total fare</span>
-                <strong id="fare" aria-live="polite">—</strong>
-              </div>
-              <button class="btn block" type="submit" id="book-btn">Confirm booking</button>
-            </form>
-          </section>
-
-          <section class="card" id="confirmation" hidden aria-labelledby="confirm-heading" tabindex="-1">
-            <h2 id="confirm-heading">Booking confirmed</h2>
-            <div class="pnr-box">
-              <div class="small">Your PNR (booking reference)</div>
-              <div class="pnr" id="confirm-pnr"></div>
             </div>
-            <dl class="details" id="confirm-details"></dl>
             <div class="actions">
-              <a class="btn" id="manage-link" href="booking.html">Manage booking</a>
-              <button class="btn secondary" type="button" id="book-another">Make another booking</button>
+              <button class="btn secondary" type="button" id="back-seats">Back to seats</button>
+              <button class="btn" type="submit" id="to-review">Review booking</button>
             </div>
+          </form>
+        </section>
+        <aside class="sticky">
+          <section class="card" aria-labelledby="price-heading">
+            <h2 id="price-heading">Price</h2>
+            <div id="live-price"></div>
+            <p class="hint">Final amount is calculated by the server at review.</p>
           </section>
         </aside>
       </div>
+
+      <!-- STEP 3: review -->
+      <section class="card" id="step-review" hidden aria-labelledby="review-heading">
+        <h2 id="review-heading">Review your booking</h2>
+        <div id="review-body"></div>
+        <div class="actions">
+          <button class="btn secondary" type="button" id="back-pax">Back to passengers</button>
+          <button class="btn good" type="button" id="confirm-pay">Confirm and proceed to payment</button>
+        </div>
+      </section>
     </div>
   </main>
 

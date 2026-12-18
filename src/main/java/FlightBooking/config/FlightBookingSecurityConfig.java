@@ -1,6 +1,10 @@
 package FlightBooking.config;
 
+import FlightBooking.repository.BookingRepository;
 import FlightBooking.security.ManageTokenService;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import java.util.Optional;
+import java.util.function.Function;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -46,8 +50,8 @@ public class FlightBookingSecurityConfig {
 
     @Bean
     @Order(1)
-    public SecurityFilterChain flightBookingApiSecurityFilterChain(HttpSecurity http, ManageTokenService tokens)
-            throws Exception {
+    public SecurityFilterChain flightBookingApiSecurityFilterChain(HttpSecurity http, ManageTokenService tokens,
+                                                                  BookingRepository bookings) throws Exception {
         AuthenticationEntryPoint unauthorized = (request, response, ex) ->
                 writeError(response, HttpStatus.UNAUTHORIZED,
                         "Authentication required: verify the booking with its PNR and last name, or sign in as an administrator.");
@@ -56,14 +60,23 @@ public class FlightBookingSecurityConfig {
                         "Access denied: this needs the ADMIN role or a valid manage token for this booking.");
 
         AuthorizationManager<RequestAuthorizationContext> pnrOwnerOrAdmin = ownerOrAdmin(tokens,
-                (grant, ctx) -> grant.pnr().equalsIgnoreCase(ctx.getVariables().get("pnr")));
+                (grant, ctx) -> grant.pnr().equalsIgnoreCase(ctx.getVariables().get("pnr")),
+                ctx -> bookings.findOwnerByPnr(ctx.getVariables().get("pnr")));
         AuthorizationManager<RequestAuthorizationContext> bookingOwnerOrAdmin = ownerOrAdmin(tokens,
-                (grant, ctx) -> String.valueOf(grant.bookingId()).equals(ctx.getVariables().get("bookingId")));
+                (grant, ctx) -> String.valueOf(grant.bookingId()).equals(ctx.getVariables().get("bookingId")),
+                ctx -> parseId(ctx.getVariables().get("bookingId")).flatMap(bookings::findOwnerById));
 
         http
             .securityMatcher("/api/**")
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.POST, "/api/bookings/manage").permitAll()
+                // payment provider callbacks: authenticated by their HMAC signature, not by a session
+                .requestMatchers(HttpMethod.POST, "/api/payments/webhook/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/checkout/quote").permitAll()
+                // website checkout, payments and "My Trips" need a signed-in account
+                .requestMatchers("/api/checkout", "/api/checkout/**", "/api/payments/**", "/api/my/**").authenticated()
+                // direct booking confirms WITHOUT online payment: staff only (offline / counter payment)
+                .requestMatchers(HttpMethod.POST, "/api/bookings").hasRole("ADMIN")
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 // all bookings / booking by sequential ID expose email + phone
                 .requestMatchers(HttpMethod.GET, "/api/bookings", "/api/bookings/{id}").hasRole("ADMIN")
@@ -72,7 +85,7 @@ public class FlightBookingSecurityConfig {
                 // the manifest lists every passenger with their PNR
                 .requestMatchers(HttpMethod.GET, "/api/flights/{id}/manifest").hasRole("ADMIN")
                 // passenger self-service: only the verified booking
-                .requestMatchers(HttpMethod.GET, "/api/bookings/pnr/{pnr}").access(pnrOwnerOrAdmin)
+                .requestMatchers(HttpMethod.GET, "/api/bookings/pnr/{pnr}", "/api/bookings/pnr/{pnr}/**").access(pnrOwnerOrAdmin)
                 .requestMatchers(HttpMethod.POST, "/api/bookings/pnr/{pnr}/cancel").access(pnrOwnerOrAdmin)
                 .requestMatchers(HttpMethod.POST, "/api/checkin/{bookingId}",
                         "/api/checkin/{bookingId}/passengers/{passengerId}").access(bookingOwnerOrAdmin)
@@ -90,19 +103,36 @@ public class FlightBookingSecurityConfig {
         return http.build();
     }
 
+    /**
+     * ADMIN, or the signed-in account that made the booking, or a manage token
+     * (PNR + last name) for exactly this booking.
+     */
     private static AuthorizationManager<RequestAuthorizationContext> ownerOrAdmin(
-            ManageTokenService tokens, BiPredicate<ManageTokenService.Grant, RequestAuthorizationContext> matches) {
+            ManageTokenService tokens, BiPredicate<ManageTokenService.Grant, RequestAuthorizationContext> matches,
+            Function<RequestAuthorizationContext, Optional<String>> ownerOf) {
         return (authentication, ctx) -> {
             Authentication auth = authentication.get();
-            boolean admin = auth != null && auth.isAuthenticated() && auth.getAuthorities().stream()
+            boolean signedIn = auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken);
+            boolean admin = signedIn && auth.getAuthorities().stream()
                     .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
             if (admin) {
+                return new AuthorizationDecision(true);
+            }
+            if (signedIn && ownerOf.apply(ctx).map(owner -> owner.equals(auth.getName())).orElse(false)) {
                 return new AuthorizationDecision(true);
             }
             return new AuthorizationDecision(tokens.verify(ctx.getRequest().getHeader(ManageTokenService.HEADER))
                     .map(grant -> matches.test(grant, ctx))
                     .orElse(false));
         };
+    }
+
+    private static Optional<Long> parseId(String s) {
+        try {
+            return Optional.of(Long.parseLong(s));
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
     }
 
     private static void writeError(HttpServletResponse response, HttpStatus status, String message)
